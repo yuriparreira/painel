@@ -151,6 +151,12 @@ Comparando com apps de finanças (Nubank, Mobills, Organizze), de dieta (MyFitne
 - `functions/atalho`: recebe o atalho (sem JWT do Supabase: confere o token no cabeçalho `x-painel-token` ou `Authorization: Bearer`), entende datas e números do iPhone em português e responde uma linha que o atalho mostra numa notificação, começando com OK, AVISO ou ERRO. A resposta mostra só valores que vieram na própria chamada; do banco vêm só as contagens. Sem token válido nada é gravado; com ele, uma chamada que não deu para ler anota só o motivo em `atalho_log` (90 dias). `ATALHO_BRUTO=1` nos segredos guarda também o corpo cru por 14 dias, para ajustar a leitura.
 - O token é gerado em Sincronizar → Atalho do iPhone e aparece uma vez só. Gerar outro desliga o anterior. Quem tem o token consegue mandar dados de saúde e trocar a agenda que veio do atalho, nada mais.
 
+## Gastos por mês iguais ao Extrato (0.11.1)
+
+- Os gastos por mês são somados no app a partir dos lançamentos, pela data de cada um, como no Extrato: a compra no cartão entra no mês em que foi feita, não no mês em que a fatura vence. Mês que ainda não chegou (parcela com data futura) não aparece. Só despesas e dívidas contam; pagamento de fatura e transferências ficam de fora, para a compra não contar duas vezes. Sem o tipo nos lançamentos (arquivo antigo), vale o `gastosPorMes` do arquivo.
+- Tocar num grupo abre o Extrato daquele mês, só com os gastos do grupo, e mostra o total, que é o mesmo do cartão de gastos.
+- Extrato › **Repetidos**: lançamentos com o mesmo dia, valor, descrição e conta, para achar o que o banco mandou duas vezes.
+
 ## Dinheiro em abas e contas a pagar como num ERP (0.11.0)
 
 - **Abas no topo**, como na Saúde: Resumo, Contas, Cartões, Extrato e Patrimônio. O ícone de link no canto leva ao Open Finance; Plano de contas e arquivo ficam no Resumo, em Mais.

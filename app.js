@@ -1838,9 +1838,9 @@ function Dinheiro() {
   };
 }
 // Gastos por mês: os meses que vieram do Open Finance, um de cada vez, contra a média dos 6 anteriores.
-let GMES = null; // null = o último mês fechado
+let GMES = null, GVER = null; // GMES null = o último mês fechado; GVER = o mês que o cartão de gastos mostra
 function gastosCard() {
-  const L = D.mesesGastos(), m = L.includes(GMES) ? GMES : D.mesPadrao(), G = D.gastosMes(m), SV = D.SAVINGS;
+  const L = D.mesesGastos(), m = L.includes(GMES) ? GMES : D.mesPadrao(), G = D.gastosMes(m), SV = D.SAVINGS; GVER = m;
   if (!G) return `${sec('Gastos')}<div class="card"><div class="empty"><p>Ainda sem gastos no Open Finance.</p></div></div>`;
   const top = Math.max(1, ...G.cats.map((c) => c.v)), mesTxt = cap(monLong(new Date(m + '-15T12:00')));
   const dv = G.media ? G.total / G.media - 1 : null;
@@ -1852,7 +1852,7 @@ function gastosCard() {
       ${G.media ? `<div class="small muted">Média de ${G.nAnt} ${G.nAnt === 1 ? 'mês' : 'meses'} antes: <b class="num" style="color:var(--ink)">${brl0(G.media)}</b>${G.parcial ? '' : ` · <span class="num"${dv > 0.1 ? ' style="color:var(--ink);font-weight:650"' : ''}>${dv >= 0 ? '+' : '−'}${Math.abs(Math.round(dv * 100))}%</span>`}</div>` : ''}
       ${G.cats.map(linha).join('')}
       ${G.cats.length ? '' : '<div class="empty"><p>Sem gastos neste mês.</p></div>'}
-      <p class="small muted">${Math.abs(G.rest) >= 1 ? `Inclui ${G.rest > 0 ? '' : '−'}${brl0(Math.abs(G.rest))} de outras categorias e estornos. ` : ''}Cada grupo contra a média dos meses anteriores.${G.parcial ? ' O mês ainda não acabou: compare com cuidado.' : ''} ${D.REAL.cartaoDetalhado ? 'As compras do cartão entram no mês em que a fatura vence.' : 'A fatura aparece numa linha só até as faturas do cartão chegarem.'}</p></div>`;
+      <p class="small muted">${Math.abs(G.rest) >= 1 ? `Inclui ${G.rest > 0 ? '' : '−'}${brl0(Math.abs(G.rest))} de outras categorias e estornos. ` : ''}Cada grupo contra a média dos meses anteriores.${G.parcial ? ' O mês ainda não acabou: compare com cuidado.' : ''} ${G.doTx ? 'Pela data de cada lançamento, como no Extrato: a compra no cartão entra no mês em que foi feita. Pagamento de fatura não conta de novo.' : 'A fatura aparece numa linha só até as faturas do cartão chegarem.'}</p></div>`;
 }
 // Depois de paga, a fatura do mês sai de cena: o card mostra a próxima, que recebe os gastos novos no cartão.
 const fatKpi = (M, sub = '') => (semCartao() ? '<div class="kpi"><span>Cartão</span><b>—</b><small>nenhum no Open Finance</small></div>' : M.fb.pago ? `<div class="kpi"><span>Próxima fatura</span><b>${brlK(M.proxima)}</b><small>a aberta já foi paga</small></div>` : `<div class="kpi"><span>Fatura aberta</span><b>${brlK(M.fatura)}</b>${sub ? `<small>${sub}</small>` : ''}</div>`);
@@ -2072,12 +2072,13 @@ async function finGrava(passos, ok) {
 
 // Lista de lançamentos: busca, filtros e um mês.
 let LF = { q: '', f: 'todos', mes: '', cat: '', n: 60 };
-const LF_F = [['todos', 'Todos'], ['classificar', 'A classificar'], ['man', 'Escolhidos por você'], ['m', 'Feitos à mão']];
+const LF_F = [['todos', 'Todos'], ['classificar', 'A classificar'], ['man', 'Escolhidos por você'], ['m', 'Feitos à mão'], ['rep', 'Repetidos']];
 function lfFiltra() {
-  const q = normq(LF.q), T = (D.REAL && D.REAL.transacoes) || [];
+  const q = normq(LF.q), T = (D.REAL && D.REAL.transacoes) || [], R = LF.f === 'rep' ? D.repetidos(T) : null;
   return T.filter((x) => (!LF.mes || x.d.startsWith(LF.mes))
-    && (!LF.cat || x.cat === LF.cat || grupoDe(x.cat) === LF.cat)
-    && (LF.f === 'todos' || (LF.f === 'classificar' && /classificar|sem categoria/i.test(x.cat || '')) || (LF.f === 'man' && x.man) || (LF.f === 'm' && x.m))
+    && (!LF.cat || x.cat === LF.cat || D.grupoGasto(x.cat) === LF.cat)
+    && (!LF.g || D.ehGasto(x))
+    && (LF.f === 'todos' || (LF.f === 'classificar' && /classificar|sem categoria/i.test(x.cat || '')) || (LF.f === 'man' && x.man) || (LF.f === 'm' && x.m) || (LF.f === 'rep' && R.has(x)))
     && (!q || q.split(' ').every((w) => normq(`${x.desc || ''} ${x.cat || ''} ${contaNomeTx(x)} ${Math.abs(x.v).toFixed(2).replace('.', ',')}`).includes(w))))
     .slice().reverse().sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0)); // mais novo em cima; no mesmo dia, a ordem do banco
 }
@@ -2103,7 +2104,9 @@ function porDia(L, todos = L) {
 function lfLista() {
   const L = lfFiltra(), V = L.slice(0, lfCorte(L, LF.n));
   const sai = L.filter((x) => x.v < 0).reduce((a, x) => a - x.v, 0), ent = L.filter((x) => x.v > 0).reduce((a, x) => a + x.v, 0);
-  return `<p class="small muted" style="margin:6px 20px">${L.length} lançamento${L.length === 1 ? '' : 's'}${L.length ? ` · saídas ${brl0(sai)} · entradas ${brl0(ent)}` : ''}</p>
+  const liq = LF.g && L.length ? `<p class="small" style="margin:6px 20px 0">Gasto no mês: <b class="num">${brl(sai - ent)}</b>, o mesmo de Gastos por mês.</p>` : '';
+  const rep = LF.f === 'rep' ? `<p class="small muted" style="margin:6px 20px 0">Mesmo dia, valor, descrição e conta. Pode ser o banco mandando duas vezes, ou duas compras iguais de verdade.</p>` : '';
+  return `${liq}${rep}<p class="small muted" style="margin:6px 20px">${L.length} lançamento${L.length === 1 ? '' : 's'}${L.length ? ` · saídas ${brl0(sai)} · entradas ${brl0(ent)}` : ''}</p>
     ${V.length ? porDia(V, L) : `<div class="card"><p class="small muted" style="margin:0">Nenhum lançamento com esse filtro.</p></div>`}
     ${L.length > V.length ? `<div style="margin:0 16px"><button class="btn line block" data-act="lfMais">Mostrar mais ${lfCorte(L, V.length + 60) - V.length}</button></div>` : ''}`;
 }
@@ -2119,7 +2122,7 @@ function Lancamentos() {
       <div class="card"><label class="field" style="margin:0"><span>Buscar</span><input class="input" id="lfq" data-in="lfq" value="${esc(LF.q)}" placeholder="descrição, categoria ou valor" autocomplete="off" type="search"></label>
         <div class="picks" role="radiogroup" aria-label="Filtro" style="margin-top:10px">${LF_F.map(([k, l]) => `<button type="button" class="pick" role="radio" aria-checked="${LF.f === k}" tabindex="${LF.f === k ? 0 : -1}" data-act="lfF" data-arg="${k}">${l}${k === 'classificar' && ncl ? ` (${ncl})` : ''}</button>`).join('')}</div>
         <div class="row-flex" style="margin-top:10px;gap:8px"><label class="grow"><span class="sr">Mês</span><select class="input" data-in="lfmes" aria-label="Mês"><option value="">Todos os meses</option>${meses.map((m) => `<option value="${m}"${m === LF.mes ? ' selected' : ''}>${cap(monLong(new Date(m + '-15T12:00')))} ${m.slice(0, 4)}</option>`).join('')}</select></label></div>
-        ${LF.cat ? `<p class="small" style="margin:10px 0 0">Categoria: <b>${esc(LF.cat)}</b> <button class="link" data-act="lfCat" data-arg="">Tirar</button></p>` : ''}</div>
+        ${LF.cat ? `<p class="small" style="margin:10px 0 0">${LF.g ? 'Gastos de' : 'Categoria:'} <b>${esc(LF.cat)}</b> <button class="link" data-act="lfCat" data-arg="">Tirar</button></p>` : ''}</div>
       <div id="lflist" aria-live="polite">${lfLista()}</div>
       ${podeCat() ? `<p class="small muted" style="margin:14px 20px">O + lança à mão o que não passa pelo Open Finance: dinheiro vivo, outro banco. <a href="#/dinheiro/categorias">Plano de contas</a></p>` : ''}`,
   };
@@ -3627,10 +3630,10 @@ const A = {
   manEditar: (id) => manSheet(id),
   manSalvar: () => manSalvar(),
   manApagar: (id) => { const x = txById(id); if (!x) return; if (!confirm(`Apagar “${x.desc}” de ${brl(Math.abs(x.v))}?`)) return; finGrava(() => SB.fin('fin_manual_apagar', { p_id: id }), () => 'Lançamento apagado.').then((ok) => { if (ok) TX = null; }); },
-  lfF: (k) => { const nav = k.endsWith('!'); LF = { ...LF, f: k.replace('!', ''), n: 60, ...(nav ? { q: '', mes: '', cat: '' } : {}) }; if (nav) navFromSheet('#/dinheiro/lancamentos'); else render(true, `[data-act="lfF"][data-arg="${k}"]`); },
-  lfCat: (c) => { LF = { ...LF, cat: c || '', n: 60 }; render(true, '#lfq'); },
+  lfF: (k) => { const nav = k.endsWith('!'); LF = { ...LF, f: k.replace('!', ''), n: 60, ...(nav ? { q: '', mes: '', cat: '', g: false } : {}) }; if (nav) navFromSheet('#/dinheiro/lancamentos'); else render(true, `[data-act="lfF"][data-arg="${k}"]`); },
+  lfCat: (c) => { LF = { ...LF, cat: c || '', g: c ? LF.g : false, mes: !c && LF.g ? '' : LF.mes, n: 60 }; render(true, '#lfq'); },
   lfMais: () => { LF.n = lfCorte(lfFiltra(), LF.n) + 60; document.getElementById('lflist').innerHTML = lfLista(); },
-  verGrupo: (g) => { LF = { q: '', f: 'todos', mes: '', cat: g, n: 60 }; go('#/dinheiro/lancamentos'); },
+  verGrupo: (g) => { LF = { q: '', f: 'todos', mes: GVER || '', cat: g, g: true, n: 60 }; go('#/dinheiro/lancamentos'); },
   pcCat: (n) => pcSheet(n),
   pcNova: () => pcSheet(null),
   pcIcone: (k) => pcIcone(k),
@@ -3873,7 +3876,7 @@ window.addEventListener('resize', fitRestbar);
 
 
 // ---------- Render ----------
-const VERSION = '0.11.0';
+const VERSION = '0.11.1';
 function current() { const h = location.hash.replace(/^#\/?/, ''); return ROUTES[h] ? h : 'hoje'; }
 const TOP = ['hoje', 'saude', 'dinheiro', 'agenda', 'ficha'];
 const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
