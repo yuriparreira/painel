@@ -193,6 +193,10 @@ export function netWorthSeries() { return REAL ? (REAL.serieMensal || []).filter
 // Formato painel-financas/1: vem da função fin_painel do Supabase (depois do login) ou do painel-dados.json
 // gerado no computador e carregado em Importar. A cópia fica só neste navegador; nada vai para o repositório.
 export let REAL = null;
+// Relatório da B3 importado no app (b3.js), o mais novo; e de onde vêm os investimentos do balanço agora.
+export let B3 = null;
+export let INV = { mes: '', origem: '', total: 0, itens: [], b3: null };
+export function usarB3(x) { B3 = x || null; if (REAL) useReal(REAL); }
 export let CATS_TITLE = 'Gastos';
 export let CATS_REST = 0; // parte do total do mês que não está nas 8 linhas (outras categorias e estornos)
 const ym = (d) => iso(d).slice(0, 7);
@@ -306,7 +310,14 @@ export function useReal(R) {
   // Sem os gastos essenciais na foto manual, os meses de reserva ficam sem número (nada de valor inventado).
   const ess = Number(R.essenciaisMes) > 0 ? Number(R.essenciaisMes) : null, reserva = r2(saldo + caixinha);
   const savings = { taxa: R.taxaPoupanca ?? null, meta: 20, reserva, essenciais: ess, reservaMeses: ess ? +(reserva / ess).toFixed(1) : null, reservaMeta: 6, essLabel: R.essenciaisLabel || '' };
-  const inv = R.investimentosPorTipo || {}, invRef = R.investimentos && R.investimentos.data ? mesCurto(R.investimentos.data) : '';
+  // Investimentos: o relatório da B3 importado no app vale quando é do mesmo mês ou mais novo que o da foto manual.
+  const snapMes = R.investimentos && R.investimentos.data ? R.investimentos.data : '';
+  const b3 = B3 && B3.mes >= snapMes ? B3 : null;
+  const inv = b3 ? b3.porTipo : R.investimentosPorTipo || {}, invMes = b3 ? b3.mes : snapMes, invRef = invMes ? mesCurto(invMes) : '';
+  const ORD = ['Ações', 'ETF', 'ETFs', 'FII', 'FIIs', 'BDRs', 'Tesouro Direto', 'Renda fixa'], ROT = { ETF: 'ETFs', FII: 'FIIs' };
+  const invItens = Object.entries(inv).filter(([, v]) => Number(v) > 0).sort((a, b) => ((ORD.indexOf(a[0]) + 1) || 99) - ((ORD.indexOf(b[0]) + 1) || 99))
+    .map(([n, v]) => [invRef ? `${ROT[n] || n} (B3, ${invRef})` : `${ROT[n] || n} (B3)`, Number(v)]);
+  const invInfo = { mes: invMes, origem: b3 ? 'app' : snapMes ? 'foto' : '', total: r2(invItens.reduce((a, x) => a + x[1], 0)), itens: invItens, b3 };
   const insts = [...new Set(cx.map((c) => c.inst))];
   const circ = [[insts.length ? `Contas (${insts.join(', ')})` : 'Contas', saldo]];
   if (caixinha) circ.push(['Caixinha', caixinha]);
@@ -316,7 +327,7 @@ export function useReal(R) {
   const balance = {
     ativo: [
       { g: 'Circulante', itens: circ },
-      { g: 'Investimentos', itens: [['Ações', inv['Ações'] || 0], ['ETFs', inv.ETF || 0], ['FIIs', inv.FII || 0]].filter((x) => x[1]).map(([n, v]) => [invRef ? `${n} (B3, ${invRef})` : `${n} (B3)`, v]) },
+      { g: 'Investimentos', itens: invItens },
       { g: 'Não circulante', itens: [...(R.participacoes || []).map((p) => [`Participação: ${p.n} (${String(p.pct).replace('.', ',')}%)`, p.v]), ...(R.bens || []).map((b) => [`${b.n} (custo, até a FIPE)`, b.valor])] },
     ],
     passivo: [
@@ -324,5 +335,5 @@ export function useReal(R) {
       { g: 'Longo prazo', itens: passivo.filter((p) => p.longo).map((p) => [p.prazo ? `${p.n}: ${p.restantes} de ${p.prazo} parcelas` : p.n, p.saldoDevedor]) },
     ],
   };
-  REAL = R; ACCOUNTS = accounts; SAFE = safe; CARDS = cards; CATS = cats; CATS_TITLE = catsTitle; CATS_REST = catsRest; SAVINGS = savings; BALANCE = balance;
+  INV = invInfo; REAL = R; ACCOUNTS = accounts; SAFE = safe; CARDS = cards; CATS = cats; CATS_TITLE = catsTitle; CATS_REST = catsRest; SAVINGS = savings; BALANCE = balance;
 }

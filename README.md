@@ -41,6 +41,7 @@ app.css               tokens de cor (claro e escuro) e componentes
 icons.js              ícones de traço em SVG
 alimentos.js          busca de alimentos (TACO no aparelho, Open Food Facts pela internet) e conta de calorias e macros
 dieta.js              planos de dieta: modelos prontos (TACO), cópia do plano do Supabase e conferência dos planos seus
+b3.js                 lê o relatório mensal da B3 (Excel) no próprio aparelho, sem biblioteca
 pagar.js              contas a pagar lançadas no app: uma vez, parceladas ou todo mês (vencimentos e parcelas)
 taco.js               Tabela Brasileira de Composição de Alimentos (TACO, 4ª ed., NEPA/UNICAMP), 597 alimentos por 100 g
 sw.js                 service worker: funciona offline após a primeira visita
@@ -157,6 +158,7 @@ Comparando com apps de finanças (Nubank, Mobills, Organizze), de dieta (MyFitne
 - **Conta a pagar lançada à mão** (`pagar.js`): uma vez, parcelada (2 a 360, valor da parcela ou total) ou todo mês, com forma de pagamento e categoria. Fica nos seus registros (`lastSets`, chave `~c:<id>`, vai para a nuvem com o login); nada muda no Supabase. Parcela não paga de um mês anterior aparece como atrasada no mês de agora. Marcada como paga, sai do saldo até o extrato mostrar o débito do mesmo valor, como as contas fixas. No cartão, entra na fatura e não soma de novo.
 - **Gastos por mês**: escolha o mês nos chips; total, média dos 6 meses anteriores e cada grupo contra a média dele. O mês em andamento aparece como "até hoje".
 - **Livre para gastar**: saldo das contas − contas não pagas até o fim do mês (fixas, faturas de todos os cartões, financiamento, lançadas aqui e atrasadas) − a fatura do cartão principal se vence até o fim do mês. Gasto à vista anotado sai do saldo; no cartão, aumenta a fatura. Fora do número, mas à vista: o que vence nos 10 dias depois do fim do mês ("logo depois").
+- **Relatório da B3 no app** (`b3.js`): Patrimônio › Importar relatório da B3. Use o relatório mensal em Excel da Área do Investidor (Relatórios › Mensal). O arquivo é lido no aparelho e não vai para servidor nenhum; o app lê as abas "Posição" (ações, ETFs, fundos, Tesouro Direto, renda fixa) e "Proventos Recebidos", mostra o total por tipo e pede o mês (vem do nome do arquivo). Ao salvar, fica nos seus registros (`lastSets`, chave `~b3:AAAA-MM`, vai para a nuvem com o login) e os investimentos do patrimônio passam a vir dele, se o mês for igual ou mais novo que o da foto manual. Ver as posições e Apagar ficam no cartão; sem relatório, vale a foto manual.
 
 ## Contas fixas pelo app (0.9.3)
 

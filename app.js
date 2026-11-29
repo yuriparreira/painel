@@ -8,6 +8,7 @@ import { CATALOGO, GRUPOS } from './catalogo.js';
 import * as AL from './alimentos.js';
 import * as DT from './dieta.js';
 import * as PG from './pagar.js';
+import * as B3M from './b3.js';
 // Dentro de uma moldura de outro site (clickjacking), o Painel não abre: o GitHub Pages não deixa mandar o cabeçalho que bloqueia isso.
 let emMoldura = true; try { emMoldura = window.top !== window.self; } catch { /* moldura de outro site */ }
 if (emMoldura) { document.body.textContent = 'O Painel só abre na própria página.'; throw new Error('Painel em moldura'); }
@@ -100,7 +101,7 @@ const K_T = '~t:', K_F = '~f:', K_E = '~e:', K_S = '~s:', K_N = '~n:';
 // As versões anteriores do app só olham se a refeição foi marcada: uma refeição ajustada aparece lá como seguida.
 const K_A = '~a:', K_X = 'x~', RECENTES = 60;
 // Dieta (0.10.0): ~d:id plano seu, ~d@ o plano em uso, ~m:slug alimento seu, ~r:id refeição pronta (veja a seção Dieta: planos).
-const K_D = '~d:', K_DA = '~d@', K_M = '~m:', K_R = '~r:';
+const K_D = '~d:', K_DA = '~d@', K_M = '~m:', K_R = '~r:', K_B3 = '~b3:';
 const mVal = (v) => (v === true ? true : v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.f) ? v : null);
 const planB = (m) => [m.kcal, m.p, m.c, m.g];
 const planoItem = (m, x = 1) => ({ pl: 1, x, b: planB(m) });
@@ -1512,6 +1513,10 @@ function lembrar(a, q) {
 // com os recentes), ~r:id = refeição pronta sua { n, f: [itens] }. O plano do Supabase nunca muda pelo app.
 function planoSeu(id, s = S) { const v = s.lastSets[K_D + id]; return v && typeof v === 'object' && !Array.isArray(v) ? DT.valido(v) : null; }
 function dietaId(s = S) { const a = s.lastSets[K_DA]; return a && typeof a === 'object' && typeof a.id === 'string' && planoSeu(a.id, s) ? a.id : null; }
+// Relatórios da B3 importados (lastSets '~b3:AAAA-MM', vão para a nuvem): o mais novo entra no balanço.
+function b3Guardados() { return Object.keys(S.lastSets).filter((k) => k.startsWith(K_B3)).map((k) => B3M.valida({ ...S.lastSets[k], mes: k.slice(K_B3.length) })).filter(Boolean).sort((a, b) => (a.mes < b.mes ? 1 : -1)); }
+let b3Sig = null;
+function aplicarB3() { const x = b3Guardados()[0] || null, sig = x ? `${x.mes}|${x.t}` : ''; if (sig !== b3Sig) { b3Sig = sig; D.usarB3(x); } }
 function aplicarDieta(s = S) { const id = dietaId(s); D.usarDieta(id ? planoSeu(id, s) : null); return id; }
 const meusPlanos = () => Object.keys(S.lastSets).filter((k) => k.startsWith(K_D)).map((k) => { const id = k.slice(K_D.length), p = planoSeu(id); return p ? { ...p, id } : null; })
   .filter(Boolean).sort((a, b) => (b.t || 0) - (a.t || 0));
@@ -2288,6 +2293,32 @@ async function aplicarRecat() {
   if (n) finRecarregar();
 }
 
+// Investimentos na B3: de onde vêm e o botão para importar o relatório mensal (lido neste aparelho, sem enviar o arquivo).
+function invCard() {
+  const V = D.INV, b = V.b3, tipos = V.itens.map(([n, v]) => `<div class="row-flex small" style="margin-top:6px"><span class="grow">${esc(n.replace(/ \(B3.*$/, ''))}</span><b class="num">${brl0(v)}</b></div>`).join('');
+  const fonte = V.origem === 'app' ? `Relatório da B3 de ${esc(D.mesCurto(V.mes))}, importado aqui${b && b.proventos ? ` · ${brl0(b.proventos)} de proventos no mês` : ''}` : V.origem === 'foto' ? `Relatório da B3 de ${esc(D.mesCurto(V.mes))}, pela foto manual` : 'Ainda sem relatório da B3';
+  return `${sec('Investimentos na B3')}<div class="card"><div class="row-flex"><span class="badge-ic">${I('trend', 20)}</span><div class="grow"><b class="num">${brl0(V.total)}</b><div class="small muted">${fonte}</div></div></div>${tipos}
+    ${b && b.posicoes.length ? `<button class="link small" style="margin-top:8px" data-act="b3Ver">Ver as ${b.posicoes.length} posições</button>` : ''}
+    <label class="btn line block filebtn" style="margin-top:12px"><input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-in="b3file">${I('upload', 20)} Importar relatório da B3</label>
+    <p class="xs muted" style="margin-top:8px">No site ou app da B3: Área do Investidor › Relatórios › Mensal › baixe o do mês em Excel (.xlsx). O arquivo é lido neste aparelho; só os totais e as posições ficam nos seus registros.</p></div>`;
+}
+let B3P = null; // relatório lido, esperando confirmar
+async function b3Arquivo(f) {
+  toast('Lendo o relatório…');
+  try { B3P = { ...(await B3M.importar(f)), mes: B3M.mesDoArquivo(f.name, diaNow()) }; } catch (e) { B3P = null; toast(esc(e && e.message ? e.message : 'Não consegui ler o arquivo.'), 'warn', 6000); return; }
+  const P = B3P, ja = S.lastSets[K_B3 + P.mes];
+  openSheet('Relatório da B3', `<label class="field"><span>Mês do relatório</span><input class="input" id="b3-mes" type="month" value="${P.mes}" max="${D.iso(diaNow()).slice(0, 7)}"></label>
+    <div class="big" style="margin-top:6px">${brl(P.total)}</div><div class="small muted">${P.posicoes.length} posições${P.nProv ? ` · ${brl(P.proventos)} de proventos` : ''}</div>
+    <table class="bp" style="margin-top:12px">${Object.entries(P.porTipo).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${brl(v)}</td></tr>`).join('')}</table>
+    ${ja ? '<p class="small" style="margin-top:10px">Já tem um relatório deste mês: salvar troca pelo novo.</p>' : ''}
+    <button class="btn block" style="margin-top:16px" data-act="b3Salvar" data-autofocus>Salvar no patrimônio</button>
+    <p class="xs muted" style="margin-top:8px">Vale no balanço quando é do mesmo mês da foto manual ou mais novo. O mês vem do nome do arquivo; confira acima.</p>`, 'b3');
+}
+function b3Lista() {
+  const b = D.INV.b3; if (!b) return;
+  openSheet(`Posições · ${esc(D.mesCurto(b.mes))}`, `<div class="card tight" style="margin:0">${b.posicoes.map((p) => `<div class="row"><div class="grow"><div class="ttl ellip">${esc(p.ativo)}</div><div class="meta ellip">${esc(p.tipo)}${p.qtd ? ` · ${String(p.qtd).replace('.', ',')}` : ''}${p.nome && p.nome !== p.ativo ? ` · ${esc(p.nome)}` : ''}</div></div><div class="amt num">${brl(p.valor)}</div></div>`).join('')}</div>
+    <button class="btn ghost block" style="margin-top:12px" data-act="b3Del" data-arg="${esc(b.mes)}">Apagar o relatório de ${esc(D.mesCurto(b.mes))}</button>`);
+}
 function Patrimonio() {
   if (!D.REAL) return { title: 'Patrimônio', html: `${dinheiroTopo('dinheiro/patrimonio')}${semDinheiro()}` };
   const A = D.BALANCE.ativo, P = D.BALANCE.passivo;
@@ -2306,6 +2337,7 @@ function Patrimonio() {
       <div class="card"><div class="small muted">Patrimônio líquido</div><div class="big">${brl0(pl)}</div><div class="small muted">${hasSer ? `${sg(ser[L].v - ser[L - 1].v)} desde o fim de ${mon(ser[L - 1].d)}${L >= 2 ? ` · ${sg(ser[L].v - ser[0].v)} desde o fim de ${mon(ser[0].d)}` : ''}` : 'Ainda sem a série mensal: a evolução aparece depois da primeira foto manual.'}</div>
         ${!hasSer ? '' : lineChart(ser.map((x) => x.v), { area: true, label: `Patrimônio líquido desde o fim de ${mon(ser[0].d)}, de ${brl0(ser[0].v)} para ${brl0(pl)}`, fmt: (v) => Math.round(v / 1000) + 'k', labels: [[0, mon(ser[0].d)], ...(L >= 2 ? [[Math.round(L / 2), mon(ser[Math.round(L / 2)].d)]] : []), [L, 'hoje']] })}
         ${N.serie ? `<p class="xs muted" style="margin-top:8px">${esc(N.serie)}</p>` : ''}</div>
+      ${invCard()}
       <div class="seg" role="group" aria-label="Formato" style="margin:6px 16px 0"><button aria-pressed="${S.bp === 'resumo'}" data-act="bp" data-arg="resumo">Resumo</button><button aria-pressed="${S.bp === 'balanco'}" data-act="bp" data-arg="balanco">Balanço patrimonial</button></div>
       ${S.bp === 'resumo' ? `<div class="card"><b>Onde está o ativo</b><div class="stack" aria-hidden="true">${gsum.map((v, i) => `<i style="--c:${colors[i]};width:${share(i).toFixed(1)}%"></i>`).join('')}</div>
           ${A.map((g, i) => `<div class="row-flex small" style="margin-top:10px"><span class="k" style="width:10px;height:10px;border-radius:3px;background:${colors[i]}"></span><span class="grow">${g.g}</span><b class="num">${brl0(gsum[i])}</b><span class="muted num" style="width:44px;text-align:right">${gsum[i] < 0 ? '—' : `${Math.round(share(i))}%`}</span></div>`).join('')}</div>
@@ -3154,6 +3186,18 @@ const A = {
   bill: (id) => billSheet(id),
   cpEd: (id) => cpSheet(id || null),
   cpSalvar: () => cpSalvar(),
+  b3Salvar: () => {
+    const P = B3P; if (!P) return;
+    const mes = document.getElementById('b3-mes')?.value || P.mes;
+    if (!/^\d{4}-\d{2}$/.test(mes) || mes > D.iso(diaNow()).slice(0, 7)) { toast('Escolha o mês do relatório.', 'warn'); return; }
+    S.lastSets[K_B3 + mes] = { porTipo: P.porTipo, total: P.total, posicoes: P.posicoes, proventos: P.proventos, t: Date.now() };
+    // Guarda os 24 meses mais novos.
+    Object.keys(S.lastSets).filter((k) => k.startsWith(K_B3)).sort().reverse().slice(24).forEach((k) => { delete S.lastSets[k]; });
+    B3P = null; save(); closeSheet(); render(true);
+    toast(`${I('check', 18)} Relatório de ${esc(D.mesCurto(mes))} no patrimônio`);
+  },
+  b3Ver: () => b3Lista(),
+  b3Del: (mes) => { if (!S.lastSets[K_B3 + mes] || !confirm(`Apagar o relatório da B3 de ${D.mesCurto(mes)}? O patrimônio volta ao relatório anterior.`)) return; delete S.lastSets[K_B3 + mes]; save(); closeSheet(); render(true); toast('Relatório apagado'); },
   cpDel: (id) => {
     const c = manualDe(id); if (!c) return;
     if (!confirm(c.q === 1 ? `Apagar “${c.n}”?` : `Apagar “${c.n}” e todas as parcelas, também as já pagas?`)) return;
@@ -3752,6 +3796,7 @@ document.addEventListener('change', (e) => {
   const el = e.target.closest('[data-in]'); if (!el) return;
   if (el.dataset.in === 'setkg' || el.dataset.in === 'setreps') setVal(el);
   if (el.dataset.in === 'realfile' && el.files?.length) { loadRealFile(el.files[0]); el.value = ''; }
+  if (el.dataset.in === 'b3file' && el.files?.length) { const f = el.files[0]; el.value = ''; b3Arquivo(f); }
   if (el.dataset.in === 'lfmes') { LF.mes = el.value; LF.n = 60; document.getElementById('lflist').innerHTML = lfLista(); }
   if (el.dataset.in === 'excat') { if (el.value) sheetRoot.querySelectorAll('[aria-labelledby="ex-cat"] [role="radio"]').forEach((b) => { b.setAttribute('aria-checked', 'false'); }); }
 });
@@ -3834,7 +3879,7 @@ const TOP = ['hoje', 'saude', 'dinheiro', 'agenda', 'ficha'];
 const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
 let lastRoute = null, curTab = 'hoje', shownIdx = null;
 function render(keep, focusSel) {
-  aplicarDieta();
+  aplicarDieta(); aplicarB3();
   if (syncBusy) busyShown = true; // a tela mostra "Buscando…": no fim da leitura ela é desenhada de novo
   const r = current();
   const sameRoute = r === lastRoute;
