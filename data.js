@@ -264,13 +264,30 @@ function realBills(paid, faturaExtra, t) {
   }).filter(Boolean).sort((a, b) => a.due - b.due);
 }
 
-// Gastos de um mês por grupo, com a média dos 6 meses anteriores. A fatura paga no mês fica numa linha só quando o
-// detalhe do cartão não veio. "Moradia: água" e "Moradia: celular" somam em "Moradia"; o arquivo pode mandar grupos
-// próprios em gruposGasto. Estornos entram negativos e descontam no total do mês.
+// Gastos de um mês por grupo, com a média dos 6 meses anteriores. Somados dos lançamentos pela data de cada um, como no
+// Extrato: a compra no cartão entra no mês em que foi feita (não no da fatura), e o mês que ainda não chegou não aparece.
+// Só despesas e dívidas; pagamento de fatura e transferências ficam de fora, para não contar a compra duas vezes.
+// "Moradia: água" e "Moradia: celular" somam em "Moradia"; o arquivo pode mandar grupos próprios em gruposGasto.
+// Estornos entram negativos e descontam no total do mês. Sem o tipo nos lançamentos, usa o gastosPorMes do arquivo.
+export const grupoGasto = (c, R = REAL) => { const G = (R && R.gruposGasto) || {}; return G[c] || String(c || 'Sem categoria').split(':')[0].trim(); };
+export const ehGasto = (x) => x && (x.tipo === 'despesa' || x.tipo === 'divida') && typeof x.d === 'string' && /^\d{4}-\d{2}/.test(x.d);
+const cacheGM = new WeakMap();
+function gastosPorMesDe(R) {
+  if (cacheGM.has(R)) return cacheGM.get(R);
+  const T = R.transacoes || [], fim = R.geradoEm.slice(0, 7);
+  let out;
+  if (T.some((x) => x && x.tipo)) {
+    out = {};
+    T.forEach((x) => { if (!ehGasto(x)) return; const m = x.d.slice(0, 7); if (m > fim) return; const c = x.cat || 'Sem categoria'; (out[m] = out[m] || {})[c] = r2(((out[m] || {})[c] || 0) - (Number(x.v) || 0)); });
+  } else {
+    out = {}; Object.entries(R.gastosPorMes || {}).forEach(([m, o]) => { if (m <= fim) out[m] = o; });
+  }
+  cacheGM.set(R, out);
+  return out;
+}
 function gastosDe(R, ref) {
-  const meses = Object.keys(R.gastosPorMes || {}).sort();
-  const G = R.gruposGasto || {}, grupo = (c) => G[c] || c.split(':')[0];
-  const porGrupo = (m) => { const o = {}; Object.entries((R.gastosPorMes || {})[m] || {}).forEach(([c, v]) => { const g = grupo(c); o[g] = (o[g] || 0) + (Number(v) || 0); }); const f = (R.cartaoPorMes || {})[m]; if (f) o['Fatura do cartão (sem detalhe)'] = f; return o; };
+  const GPM = gastosPorMesDe(R), meses = Object.keys(GPM).sort(), doTx = (R.transacoes || []).some((x) => x && x.tipo);
+  const porGrupo = (m) => { const o = {}; Object.entries(GPM[m] || {}).forEach(([c, v]) => { const g = grupoGasto(c, R); o[g] = (o[g] || 0) + (Number(v) || 0); }); const f = !doTx && (R.cartaoPorMes || {})[m]; if (f) o['Fatura do cartão (sem detalhe)'] = f; return o; };
   const atual = porGrupo(ref), ant = meses.filter((m) => m < ref).slice(-6).map(porGrupo);
   const nomes = new Set([...Object.keys(atual), ...ant.flatMap((o) => Object.keys(o))]);
   const all = [...nomes].map((n) => ({ n, v: r2(atual[n] || 0), avg: r2(ant.length ? sum(ant.map((o) => o[n] || 0)) / ant.length : atual[n] || 0) }));
@@ -278,13 +295,19 @@ function gastosDe(R, ref) {
   const total = r2(sum(Object.values(atual)));
   const media = ant.length ? r2(sum(ant.map((o) => sum(Object.values(o)))) / ant.length) : null;
   const parcial = ref >= R.geradoEm.slice(0, 7);
-  const title = R.cartaoDetalhado ? `Gastos de ${mesCurto(ref)} · conta e fatura que vence no mês` : `Gastos de ${mesCurto(ref)} · conta e fatura paga no mês`;
-  return { m: ref, cats, rest: r2(total - sum(cats.map((c) => c.v))), total, media, nAnt: ant.length, parcial, title };
+  const title = doTx ? `Gastos de ${mesCurto(ref)} · pela data de cada lançamento` : `Gastos de ${mesCurto(ref)} · conta e fatura paga no mês`;
+  return { m: ref, cats, rest: r2(total - sum(cats.map((c) => c.v))), total, media, nAnt: ant.length, parcial, title, doTx };
 }
-// Os meses com gastos, do mais novo para o mais velho (o mês corrente, se veio, é parcial).
-export const mesesGastos = () => (REAL ? Object.keys(REAL.gastosPorMes || {}).filter((m) => /^\d{4}-\d{2}$/.test(m)).sort().reverse() : []);
-export const gastosMes = (m) => (REAL && m && (REAL.gastosPorMes || {})[m] ? gastosDe(REAL, m) : null);
+// Os meses com gastos, do mais novo para o mais velho (o mês corrente é parcial; mês que ainda não chegou fica de fora).
+export const mesesGastos = () => (REAL ? Object.keys(gastosPorMesDe(REAL)).filter((m) => /^\d{4}-\d{2}$/.test(m)).sort().reverse() : []);
+export const gastosMes = (m) => (REAL && m && gastosPorMesDe(REAL)[m] ? gastosDe(REAL, m) : null);
 export const mesPadrao = () => { const L = mesesGastos(); return (REAL && L.find((m) => m < REAL.geradoEm.slice(0, 7))) || L[0] || null; };
+// Lançamentos repetidos: mesmo dia, valor, descrição e conta (o banco às vezes manda o mesmo lançamento duas vezes).
+export function repetidos(T = (REAL && REAL.transacoes) || []) {
+  const n = new Map(), k = (x) => `${x.d}|${Number(x.v).toFixed(2)}|${String(x.desc || '').trim().toUpperCase()}|${x.conta || x.cn || ''}`;
+  T.forEach((x) => n.set(k(x), (n.get(k(x)) || 0) + 1));
+  return new Set(T.filter((x) => !x.m && n.get(k(x)) > 1));
+}
 
 // Valida e calcula tudo antes de trocar: um arquivo ou leitura com defeito não deixa a tela meio real, meio vazia.
 export function useReal(R) {
@@ -303,7 +326,7 @@ export function useReal(R) {
     return { n: k.n, limite: k.limite, vence: k.vence, faturas: { fechada: { v: last ? last.v : 0, st: 'Paga' }, aberta: { v: aberta }, proxima: prox }, real: { ...k, pagamentos: p } };
   });
   // Gastos do último mês fechado (o padrão da tela; os outros meses vêm de gastosMes).
-  const meses = Object.keys(R.gastosPorMes || {}).sort(), ref = meses.filter((m) => m < R.geradoEm.slice(0, 7)).pop() || meses[meses.length - 1];
+  const meses = Object.keys(gastosPorMesDe(R)).sort(), ref = meses.filter((m) => m < R.geradoEm.slice(0, 7)).pop() || meses[meses.length - 1];
   const G0 = ref ? gastosDe(R, ref) : null;
   const cats = G0 ? G0.cats : [], catsTitle = G0 ? G0.title : 'Gastos · ainda sem lançamentos', catsRest = G0 ? G0.rest : 0;
   const caixinha = R.caixinha ? Math.max(0, r2(R.caixinha.aplicado - R.caixinha.resgatado)) : 0;
