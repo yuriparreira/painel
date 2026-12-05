@@ -1,5 +1,5 @@
 // Service worker do Painel: guarda o app no aparelho para abrir sem internet.
-const VERSION = 'painel-0.12.0';
+const VERSION = 'painel-0.13.0';
 const SHELL = ['./', './index.html', './app.css', './app.js', './data.js', './sync.js', './nuvem.js', './icons.js', './catalogo.js', './alimentos.js', './taco.js', './dieta.js', './pagar.js', './b3.js', './mandarim.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
@@ -33,7 +33,7 @@ self.addEventListener('fetch', (e) => {
     try { const res = await fetch(req); if (res.ok) cache.put(req, res.clone()); return res; } catch { return Response.error(); }
   }));
 });
-// Lembretes reais virão do servidor (Web Push). Este manipulador já está pronto para eles.
+// Lembretes do servidor (Web Push, função lembretes). No iPhone todo push precisa mostrar uma notificação.
 self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
   e.waitUntil(self.registration.showNotification(d.title || 'Painel', { body: d.body || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: d.tag, data: { url: d.url || './#/hoje' } }));

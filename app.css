@@ -68,13 +68,9 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   body { background: var(--stage); }
   .device { max-width: 480px; margin: 0 auto; box-shadow: var(--shadow); }
 }
-@media (min-width: 1040px) {
-  body { background: var(--stage); }
-  .stage { display: grid; grid-template-columns: 250px 390px; gap: 28px; justify-content: center; align-items: start; padding: 28px 20px; }
-  .side { display: block; position: sticky; top: 28px; max-height: calc(100vh - 56px); overflow: auto; }
-  .device { position: sticky; top: 28px; width: 390px; height: min(844px, calc(100vh - 56px)); border-radius: 44px; box-shadow: 0 0 0 10px #1B211C, 0 30px 80px rgb(0 0 0 / .28); overflow: hidden; }
-  .app { height: 100%; }
-}
+/* Duas colunas no computador; no celular é como se o invólucro não existisse. */
+.cols { display: contents; }
+.cols > div { display: contents; }
 .side h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; font-weight: 700; }
 .side .brand { display: flex; gap: 10px; align-items: center; font-weight: 750; font-size: 18px; }
 .side .brand img { width: 32px; height: 32px; border-radius: 9px; }
@@ -556,3 +552,39 @@ details summary { cursor: pointer; min-height: 32px; display: flex; align-items:
 .zchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .zhoje .grow { min-width: 0; }
 .zhan { font-size: 20px; font-weight: 700; color: var(--a-foc); }
+
+/* Computador: app em tela cheia, a lateral é a navegação (sem a barra de abas) e o conteúdo fica numa coluna
+   de leitura no meio; telas de resumo abrem em duas colunas (.cols). Sem moldura de celular. */
+@media (min-width: 1040px) {
+  body { background: var(--bg); }
+  .stage { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+  .side { display: block; position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: auto; padding: 22px 14px 28px; background: var(--surface); border-right: 1px solid var(--line); }
+  .device { height: 100vh; height: 100dvh; }
+  .app { height: 100%; }
+  .tabbar { display: none; }
+  .main { --col: 760px; padding-left: max(24px, calc((100% - var(--col)) / 2)); padding-right: max(24px, calc((100% - var(--col)) / 2)); padding-bottom: 120px; scroll-padding-bottom: 96px; }
+  .app.focus .main, .app.bare .main { padding-bottom: 120px; }
+  .app.wide .main { --col: 1120px; }
+  .hdr { padding-top: 28px; }
+  .backbar { padding-top: 14px; }
+  .fab { display: none; } /* Registrar fica no topo da lateral */
+  .side .brand { margin: 0 6px 14px; }
+  .side-add { margin-bottom: 8px; }
+  .side h2 { margin: 16px 10px 4px; }
+  .side nav a { min-height: 38px; }
+  .side nav a.grp { font-weight: 600; margin-top: 4px; }
+  .subnav { gap: 8px; }
+  .subnav a { flex: 0 0 auto; padding: 0 12px; }
+  .upd { bottom: 28px; left: 50%; right: auto; width: min(560px, calc(100% - 48px)); translate: -50% 0; }
+  .toasts { left: auto; right: 24px; top: 20px; width: min(420px, calc(100% - 48px)); }
+  /* Folhas viram um painel no meio, sem ocupar a largura toda. */
+  .sheet { left: 50%; right: auto; width: min(600px, calc(100% - 48px)); translate: -50% 0; max-height: min(88%, 860px); }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 8px; align-items: start; }
+  .cols > div { display: block; min-width: 0; }
+  .cols > div > .sec:first-child { margin-top: 10px; }
+}
+@media (min-width: 1040px) and (max-width: 1279px) {
+  .cols, .cols > div { display: contents; }
+  .app.wide .main { --col: 760px; }
+  .cols > div > .sec:first-child { margin-top: 22px; }
+}

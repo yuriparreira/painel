@@ -9,3 +9,7 @@ verify_jwt = false
 [functions.atalho]
 # O atalho do iPhone não manda JWT do Supabase; a função confere o token gerado no app (só o hash fica no banco).
 verify_jwt = false
+
+[functions.lembretes]
+# O agendamento manda o token de private.push_cfg (x-painel-token); o app manda o login do dono. A função confere.
+verify_jwt = false

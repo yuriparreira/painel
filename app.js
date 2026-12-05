@@ -16,7 +16,7 @@ if (emMoldura) { document.body.textContent = 'O Painel só abre na própria pág
 // Se o aparelho ainda guarda só os arquivos de uma versão sem o sync.js (sem internet, antes da atualização
 // terminar), o app abre sem o login em vez de ficar em branco.
 const sbOff = async () => { const e = new Error('offline'); e.code = 'offline'; throw e; };
-const SB_OFF = { consumeHash: () => null, session: () => null, email: () => null, pending: () => null, clearPending() {}, currentEpoch: () => 0, onChange() {}, sendCode: sbOff, verifyCode: sbOff, fetchPainel: sbOff, fetchSaude: sbOff, lerEstado: sbOff, salvarEstado: sbOff, novoToken: sbOff, ATALHO_URL: '', signOut: async () => 'ok' };
+const SB_OFF = { consumeHash: () => null, session: () => null, email: () => null, pending: () => null, clearPending() {}, currentEpoch: () => 0, onChange() {}, sendCode: sbOff, verifyCode: sbOff, fetchPainel: sbOff, fetchSaude: sbOff, lerEstado: sbOff, salvarEstado: sbOff, novoToken: sbOff, pushChave: sbOff, pushSalvar: sbOff, pushApagar: sbOff, pushTeste: sbOff, ATALHO_URL: '', signOut: async () => 'ok' };
 // Antes da espera abaixo: o navegador pode oferecer a instalação enquanto o sync.js ainda chega.
 let deferredPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; try { if (current() === 'onboarding') render(true); } catch { /* ainda abrindo */ } });
@@ -777,6 +777,8 @@ const dQuando = (d) => (d.getFullYear() === diaNow().getFullYear() ? dShort(d) :
 
 // ---------- Telas ----------
 const hm = (s) => { const m = /(\d{1,2})[:h](\d{2})/.exec(s || ''); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null; };
+// Duas colunas no computador (app.css .cols); no celular a ordem é a mesma de sempre, a da esquerda e depois a da direita.
+const cols = (a, b) => `<div class="cols"><div>${a}</div><div>${b}</div></div>`;
 function Hoje() {
   const V = view(), L = lvl(S.xp), now = new Date(), h = now.getHours();
   const greet = h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite', nome = nomeDe();
@@ -875,15 +877,15 @@ function Hoje() {
   return {
     title: 'Hoje',
     html: `${hdr(`${greet}${nome ? `, ${esc(nome)}` : ''}`, dLong(diaNow()), syncBtn())}
-      ${netbar()}${hero}${evening}${ci}
+      ${netbar()}${cols(`${hero}${evening}${ci}
       <section class="card" aria-labelledby="q-t"><div class="row-flex"><h3 id="q-t">Missões de hoje</h3><span class="chip right num ${doneN === 3 ? 'p' : ''}">${doneN}/3${doneN === 3 ? ' · dia completo' : ''}</span></div>
         ${qrow('corpo', 'Corpo', corpo)}${qrow('comb', 'Combustível', comb)}${qrow('missao', 'Missão', miss)}
         ${doneN < 3 ? `<p class="small muted" style="margin-top:4px">As três juntas dão +20 XP de bônus.${S.pausa ? ' Em Modo Pausa nada disso conta contra você.' : ''}</p>` : ''}
       </section>
-      ${zhHojeCard()}
-      ${sec('Linha do dia', '<a href="#/agenda">Agenda</a>')}${agenda}
+      ${zhHojeCard()}`, `${sec('Linha do dia', '<a href="#/agenda">Agenda</a>')}${agenda}
       ${sec('Dinheiro', D.REAL ? '<a href="#/dinheiro/contas">Contas</a>' : '')}${moneyCard}
-      ${sec('Semana')}${week}`,
+      ${sec('Semana')}${week}`)}`,
+    wide: true,
   };
 }
 const weekRow = (q) => `<div style="margin-top:12px"><div class="row-flex"><span class="b small grow">${q.t}</span><span class="small muted num">${q.p}/${q.of ?? '—'}${q.un ? ' ' + q.un : ''} · ${q.xp} XP</span></div>${bar(q.of ? (q.p / q.of) * 100 : 0)}</div>`;
@@ -972,16 +974,16 @@ function Saude() {
     : `<div class="card"><p class="small muted" style="margin:0">Sem noites registradas nesta semana. O check-in da manhã pede as horas de sono.</p></div>`;
   return {
     title: 'Saúde',
-    html: `${saudeTopo('saude', planoSub())}
+    wide: true,
+    html: `${saudeTopo('saude', planoSub())}${cols(`
       <button class="card cardlink" style="width:calc(100% - 32px);text-align:left" data-act="energia">
         <span class="sr">${sl == null ? 'Sem check-in de sono hoje.' : `Sono de ${hTxt(sl)}.`}</span>${ring(sl == null ? 0 : lin(sl, 4, 8), Z, 64, sl == null ? '—' : hShort(sl))}<div class="grow"><div class="row-flex"><b>Energia</b><span class="zpill zone-${Z} small">${ZNAME[Z]}</span></div><p class="small muted">Pelas horas de sono do check-in.</p><p class="small" style="margin-top:2px">${advice}</p><span class="sr">Ver como é calculada.</span></div>${I('info', 20, 'class="ic chev"')}
       </button>
       ${treinoHojeCards(false)}
-      ${dietaMini()}
-      ${sec('Peso', '<a href="#/saude/medidas" data-act="sub" data-arg="saude/medidas">Medidas</a>')}${pesoCard()}
+      ${dietaMini()}`, `${sec('Peso', '<a href="#/saude/medidas" data-act="sub" data-arg="saude/medidas">Medidas</a>')}${pesoCard()}
       ${ahCard()}
       ${sec('Sono · 7 dias')}${sono}
-      ${H ? '' : `${sec('Dados de saúde')}${semSaude()}`}
+      ${H ? '' : `${sec('Dados de saúde')}${semSaude()}`}`)}
       <p class="small muted" style="margin:14px 20px">${I('note', 16, 'style="display:inline;vertical-align:-3px"')} ${H && H.fonte ? `${esc(H.fonte)}. ` : ''}${atalhoEm().saude ? `Apple Health recebido ${haQuanto(atalhoEm().saude)} pelo atalho do iPhone; o check-in vale mais que ele no dia em que os dois existem.` : 'Apple Health ainda não conectado: o sono vem do check-in. O atalho do iPhone (em Sincronizar) traz sono, passos, peso e mais.'}</p>`,
   };
 }
@@ -1820,7 +1822,8 @@ function Dinheiro() {
     : `<div class="row-flex">${I('shieldHalf', 22, 'class="ic" style="color:var(--a-pat)"')}<div class="grow"><b class="num">${brl0(SV.reserva)} guardados</b><div class="small muted">Sem o valor dos gastos essenciais na foto manual, os meses de reserva ficam sem número.</div></div></div>`;
   return {
     title: 'Dinheiro',
-    html: `${dinheiroTopo('dinheiro', `${cap(monLong(diaNow()))} · pessoa física`)}${realLine()}
+    wide: true,
+    html: `${dinheiroTopo('dinheiro', `${cap(monLong(diaNow()))} · pessoa física`)}${realLine()}${cols(`
       <div class="card">
         <button class="cardhead" data-act="safe"><span class="row-flex"><span class="muted small">${livreLabel(M)}</span>${I('info', 18, 'class="ic right muted"')}</span>
         ${livreBig(M)}<span class="sr">Ver a conta.</span></button>
@@ -1830,13 +1833,13 @@ function Dinheiro() {
       ${sec('Próximos 7 dias', '<a href="#/dinheiro/contas">Contas a pagar</a>')}
       <div class="card tight">${up.length ? up.map((b) => `<button class="row" data-act="bill" data-arg="${esc(b.id)}"><span class="badge-ic">${I('receipt', 20)}</span><div class="grow"><div class="ttl ellip">${esc(b.n)}</div><div class="meta">${relDue(b)} · ${esc(b.met)}</div></div><div class="amt"><div class="num">${brl(b.v)}</div>${stChip(b.st)}</div></button>`).join('') : `<div class="empty"><p>Nada vence nos próximos 7 dias.</p></div>`}</div>
       ${sec('Reserva de emergência')}
-      <div class="card">${reserva}</div>
+      <div class="card">${reserva}</div>`, `
       ${gastosCard()}
       ${exp}
       ${(D.REAL.pendentes || []).length ? `${sec('Para completar o painel')}<button class="card cardlink" data-act="pendentes"><span class="badge-ic">${I('target')}</span><div class="grow"><b>${D.REAL.pendentes.length === 1 ? 'Falta 1 item' : `Faltam ${D.REAL.pendentes.length} itens`}</b><div class="small muted">${esc(D.REAL.pendentes.slice(0, 2).map((x) => x.n).join(', '))}${D.REAL.pendentes.length > 2 ? ' e outros' : ''}</div></div>${I('chevR', 24, 'class="ic chev"')}</button>` : ''}
       ${sec('Mais')}
       ${podeCat() ? `<a class="card cardlink" href="#/dinheiro/categorias"><span class="badge-ic">${I('tag')}</span><div class="grow"><b>Plano de contas</b><div class="small muted">Categorias, tipos e suas regras</div></div>${I('chevR', 24, 'class="ic chev"')}</a>` : ''}
-      <a class="card cardlink" href="#/dinheiro/importar"><span class="badge-ic">${I('upload')}</span><div class="grow"><b>Open Finance e arquivo</b><div class="small muted">${fromSB() ? `Open Finance de ${fmtSync()}` : `Seus dados de ${dShort(realDate())}`}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`,
+      <a class="card cardlink" href="#/dinheiro/importar"><span class="badge-ic">${I('upload')}</span><div class="grow"><b>Open Finance e arquivo</b><div class="small muted">${fromSB() ? `Open Finance de ${fmtSync()}` : `Seus dados de ${dShort(realDate())}`}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`)}`,
   };
 }
 // Gastos por mês: os meses que vieram do Open Finance, um de cada vez, contra a média dos 6 anteriores.
@@ -2686,7 +2689,7 @@ function Ajustes() {
     html: `${backbar('ficha', 'Ficha')}${hdr('Integrações e ajustes')}
       ${sec('Integrações')}<div class="card tight">${integ.map(([ic, n, d, st, cls, link, id]) => { const inner = `<span class="badge-ic">${I(ic, 20)}</span><div class="grow"><div class="ttl">${n}</div><div class="meta" style="white-space:normal">${d}</div></div><span class="chip st-${cls}">${st}</span>`; return link ? `<a class="row"${id ? ` id="${id}"` : ''} href="#/dinheiro/sincronizar">${inner}</a>` : `<div class="row">${inner}</div>`; }).join('')}</div>
       ${sec('Você')}<div class="card"><label class="field" style="margin:0"><span>Como quer ser chamado</span><input class="input" id="aj-nome" data-in="nome" value="${esc(S.nome || '')}" autocomplete="given-name" maxlength="30"></label><p class="xs muted" style="margin-top:6px">${nvJunto() ? 'Vai para a nuvem junto com o resto.' : 'Fica neste aparelho e, depois do login, na nuvem.'}</p></div>
-      ${sec('Notificações')}<div style="margin:10px 16px"><button class="btn line block" data-act="testNotif">${I('bell', 20)} Testar notificação</button><p class="xs muted" style="margin-top:6px">Os lembretes automáticos ainda não existem: por enquanto, só o teste e o número de missões no ícone. No iPhone, funciona com o Painel na Tela de Início.</p></div>
+      ${sec('Notificações')}${pushCard()}<div style="margin:10px 16px"><button class="btn ghost block" data-act="testNotif">${I('bell', 20)} Notificação só neste aparelho</button><p class="xs muted" style="margin-top:6px">Mostra uma notificação local, sem o servidor. Com a permissão, o ícone também mostra quantas missões faltam hoje.</p></div>
       ${sec('Aparência')}<div class="card"><div class="seg" role="group" aria-label="Tema">${[['system', 'Sistema'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button aria-pressed="${S.theme === k}" data-act="theme" data-arg="${k}">${l}</button>`).join('')}</div></div>
       ${sec('Pausa')}<div class="card tight"><div class="row"><div class="grow"><div class="ttl">Modo Pausa</div><div class="meta" style="white-space:normal">Doente ou viajando: congela a Chama e tira os dias da consistência.</div></div><button class="switch" role="switch" aria-checked="${S.pausa}" data-act="pausa" aria-label="Modo Pausa"></button></div></div>
       ${sec('Dados e privacidade')}<div class="card tight">
@@ -2716,7 +2719,7 @@ function Onboarding() {
       <div class="foot">${ios && !standalone ? `<button class="btn block" data-act="onbDone">Concluir e abrir pelo ícone</button><button class="btn ghost block" data-act="onbDone">Continuar no Safari por enquanto</button>` : `<button class="btn block" data-act="onbNext">${standalone ? 'Continuar' : 'Já fiz isso'}</button><button class="btn ghost block" data-act="onbNext">Depois</button>`}</div>`;
   } else {
     const canNotify = 'Notification' in window;
-    body = `<div class="big-ic">${I('bell', 40)}</div><h1 tabindex="-1">Notificações</h1><p class="lead">Com a permissão, o ícone do Painel mostra quantas missões faltam hoje. Lembretes automáticos ainda não existem.</p>
+    body = `<div class="big-ic">${I('bell', 40)}</div><h1 tabindex="-1">Notificações</h1><p class="lead">Com a permissão, o ícone do Painel mostra quantas missões faltam hoje e, com a sua conta, chega o lembrete do Mandarim às 21h.</p>
       ${canNotify ? '' : '<p class="small muted" style="margin-top:14px">Este navegador não mostra notificações. No iPhone, elas funcionam no app instalado na Tela de Início.</p>'}
       <div class="foot">${canNotify ? `<button class="btn block" data-act="enableNotif">Permitir</button><button class="btn ghost block" data-act="onbDone">Agora não</button>` : '<button class="btn block" data-act="onbDone">Concluir</button>'}</div>`;
   }
@@ -2812,7 +2815,7 @@ function Mandarim() {
     title: 'Mandarim',
     html: `${backbar('aprendizado', 'Aprendizado')}${hdr('Mandarim 中文', `Fase ${F.n} · ${F.nome} · dia ${R.desde + 1}`, `<button class="iconbtn" data-act="zCfg" aria-label="Ajustes do mandarim">${I('sliders')}</button>`)}
       ${cfgOk ? '' : `<div class="card soft"><p class="small"><b>Primeira vez?</b> Diga quando começou e quantas palavras já sabe, para a fase e as barras ficarem certas.</p><button class="btn sm line" style="margin-top:10px" data-act="zCfg">Ajustar</button></div>`}
-      ${hoje}${anki}${prog}${cons}${met}${fase}${marcos}${dicas}`,
+      ${hoje}${anki}${prog}${cons}${met}${fase}${marcos}${dicas}${zhLembrete()}`,
   };
 }
 // Aprendizado: um cartão por tema de estudo. Hoje só o Mandarim; um tema novo entra em TEMAS com a sua tela.
@@ -3217,6 +3220,7 @@ function confirmSheet(title, text, yes, yesArg, no = 'Continuar') {
 // ---------- Ações ----------
 const newId = (p) => `${p}${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
 const A = {
+  registrar: () => quickAdd(),
   sbSync: () => syncNow(true),
   sbResend: () => { if (!resendWait()) sbSend(LG.email, true); },
   sbOtherEmail: () => { if (LG.busy) return; LG.step = 'email'; LG.msg = ''; LG.note = ''; LG.code = ''; SB.clearPending(); render(true, '#sb-email'); },
@@ -3755,7 +3759,10 @@ const A = {
   },
   pausa: () => { S.pausa = !S.pausa; save(); toast(S.pausa ? `${I('pause', 18)} Modo Pausa ligado. A Chama fica congelada e os dias saem da consistência.` : 'Modo Pausa desligado'); render(true); },
   testNotif: () => testNotif(),
-  enableNotif: async () => { await testNotif(true); A.onbDone(); },
+  pushAtivar: () => pushAtivar(),
+  pushDesativar: () => pushDesativar(),
+  pushTestar: () => pushTestar(),
+  enableNotif: async () => { await testNotif(true); if (SB.session() && Notification.permission === 'granted') pushAtivar(true); A.onbDone(); },
   restartOnb: () => { S.onbStep = 0; save(); location.hash = '#/onboarding'; },
   pendentes: () => pendentesSheet(),
   realClear: () => { if (!confirm('Apagar os seus dados de dinheiro deste aparelho? O arquivo no seu computador continua lá.')) return; try { localStorage.removeItem(REALK); } catch { /* nada a apagar */ } if (!nvEntrou()) { S.paid = {}; S.paidAmt = {}; S.paidAt = {}; save(); } location.reload(); },
@@ -3869,8 +3876,105 @@ async function testNotif(fromOnb) {
   let p = Notification.permission;
   if (p === 'default') { try { p = await Notification.requestPermission(); } catch { p = 'denied'; } }
   if (p !== 'granted') { toast(fromOnb ? 'Tudo bem. Dá para ativar depois em Ajustes.' : 'Permissão negada. Ative nas configurações do navegador.', '', 3600); return; }
-  const opts = { body: 'Notificação de teste do Painel. Os lembretes automáticos ainda não existem.', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'teste' };
+  const opts = { body: 'Notificação de teste do Painel, só neste aparelho.', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'teste' };
   try { const reg = await navigator.serviceWorker?.getRegistration(); if (reg) await reg.showNotification('Painel', opts); else new Notification('Painel', opts); toast(`${I('bell', 18)} Notificação enviada`); } catch { toast('Não foi possível mostrar a notificação aqui.'); }
+}
+
+// ---------- Lembretes por push ----------
+// No Mandarim: um atalho para ativar o lembrete das 21h, enquanto ele não está ativo neste aparelho.
+function zhLembrete() {
+  if (!PUSH) { pushLer(); return ''; }
+  if (PUSH.st === 'ativo' || PUSH.st === 'sem-suporte') return '';
+  return `${sec('Lembrete')}<a class="card cardlink" href="#/ajustes"><span class="badge-ic p">${I('bell', 20)}</span><div class="grow"><b>Aviso às 21h</b><div class="small muted">${PUSH.st === 'instalar' ? 'Com o Painel na Tela de Início, o iPhone te lembra se o dia ainda não teve os 10 min.' : 'Ative em Ajustes: se o dia ainda não teve os 10 min, o iPhone te lembra.'}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`;
+}
+// O servidor (função lembretes, às 21h) manda o aviso do Mandarim para os aparelhos inscritos. No iPhone só funciona
+// com o Painel aberto pelo ícone da Tela de Início (iOS 16.4 ou mais novo), e a permissão sai de um toque.
+// PUSH.st: 'sem-suporte' | 'instalar' | 'sem-login' | 'negado' | 'inativo' | 'ativo' | 'sem-banco'.
+let PUSH = null, pushBusy = false;
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+const pushPode = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const deB64u = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));
+async function pushSub() { try { const reg = await navigator.serviceWorker.getRegistration(); return reg ? await reg.pushManager.getSubscription() : null; } catch { return null; } }
+async function pushLer() {
+  let st;
+  if (!pushPode()) st = IOS && !STANDALONE ? 'instalar' : 'sem-suporte';
+  else if (!SB.session()) st = 'sem-login';
+  else if (Notification.permission === 'denied') st = 'negado';
+  else st = Notification.permission === 'granted' && (await pushSub()) ? 'ativo' : 'inativo';
+  const mudou = !PUSH || PUSH.st !== st;
+  PUSH = { ...(PUSH || {}), st };
+  if (mudou && ['ajustes', 'aprendizado/mandarim'].includes(current())) setTimeout(() => render(true), 0); // nunca de dentro de um render
+  return st;
+}
+const pushErro = (e) => (e && e.code === 'offline' ? 'Sem internet agora. Tente de novo com conexão.'
+  : e && /push_chave|push_salvar|PGRST202|http_404/.test(`${e.code} ${e.message}`) ? 'O banco ainda não tem os lembretes: falta colar o SQL da versão 0.13.0 no Supabase.'
+  : e && e.code === 'nao_e_dono' ? 'Só a conta dona ativa os lembretes.' : 'Não deu para ativar agora. Tente de novo em instantes.');
+// Ativar: a permissão primeiro (o iPhone só pergunta dentro do toque), depois a chave do banco e a inscrição.
+async function pushAtivar(quieto) {
+  if (pushBusy) return; pushBusy = true;
+  try {
+    if (!pushPode()) { if (!quieto) toast(IOS ? 'No iPhone, abra o Painel pelo ícone da Tela de Início para ativar.' : 'Este navegador não recebe push.', '', 4200); return; }
+    let p = Notification.permission;
+    if (p === 'default') { try { p = await Notification.requestPermission(); } catch { p = 'denied'; } }
+    if (p !== 'granted') { if (!quieto) toast('Sem a permissão de notificações, o lembrete não chega.', '', 4200); return; }
+    if (!SB.session()) { if (!quieto) toast('Entre na sua conta para ativar os lembretes.', '', 4200); return; }
+    const chave = await SB.pushChave();
+    if (!chave) throw Object.assign(new Error('sem chave'), { code: 'push_chave' });
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    const k = deB64u(chave);
+    const mesma = sub && sub.options && sub.options.applicationServerKey && new Uint8Array(sub.options.applicationServerKey).every((x, i) => x === k[i]);
+    if (sub && !mesma) { try { await sub.unsubscribe(); } catch { /* troca de chave */ } sub = null; }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k });
+    await SB.pushSalvar(sub.toJSON(), aparelhoNome());
+    try { localStorage.setItem('painel-push-visto', D.iso(diaNow())); } catch { /* modo privado */ }
+    PUSH = { st: 'ativo' };
+    if (!quieto) toast(`${I('bell', 18)} Lembretes ativos neste aparelho`);
+  } catch (e) { if (!quieto) toast(pushErro(e), 'warn', 6000); }
+  finally { pushBusy = false; await pushLer(); render(true); }
+}
+async function pushDesativar() {
+  if (pushBusy) return; pushBusy = true;
+  try {
+    const sub = await pushSub();
+    if (sub) { const ep = sub.endpoint; await sub.unsubscribe(); try { await SB.pushApagar(ep); } catch { /* o servidor apaga quando o envio falhar */ } }
+    toast('Lembretes desligados neste aparelho');
+  } catch { toast('Não deu para desligar agora.', 'warn'); }
+  finally { pushBusy = false; await pushLer(); render(true); }
+}
+async function pushTestar() {
+  if (pushBusy) return; pushBusy = true; render(true);
+  try {
+    const r = await SB.pushTeste();
+    toast(r && r.enviados ? `${I('bell', 18)} Enviado para ${r.enviados === 1 ? '1 aparelho' : `${r.enviados} aparelhos`}. Chega em segundos.` : 'Nenhum aparelho recebeu. Ative de novo neste aparelho.', r && r.enviados ? '' : 'warn', 5200);
+  } catch (e) { toast(e && /http_404|NOT_FOUND/.test(`${e.code}`) ? 'A função lembretes ainda não está no Supabase.' : pushErro(e), 'warn', 6000); }
+  finally { pushBusy = false; render(true); }
+}
+// Uma vez por dia, com a permissão dada, renova a inscrição no banco (o navegador pode trocar o endereço).
+async function pushRenovar() {
+  try {
+    if (!pushPode() || Notification.permission !== 'granted' || !SB.session()) return;
+    const hoje = D.iso(diaNow()); if (localStorage.getItem('painel-push-visto') === hoje) return;
+    const sub = await pushSub(); if (!sub) return;
+    await SB.pushSalvar(sub.toJSON(), aparelhoNome()); localStorage.setItem('painel-push-visto', hoje);
+  } catch { /* tenta amanhã */ }
+}
+function pushCard() {
+  if (!PUSH) { pushLer(); return '<div class="card"><p class="small muted" style="margin:0">Conferindo os lembretes…</p></div>'; }
+  if (!pushBusy) pushLer(); // login, permissão ou inscrição podem ter mudado: redesenha só se mudou
+  const st = PUSH.st, chip = { ativo: ['Ativo', 'pago'], inativo: ['Desligado', 'avencer'], negado: ['Bloqueado', 'atrasado'] }[st];
+  const msg = {
+    instalar: 'No iPhone, os lembretes só chegam com o Painel na Tela de Início. Adicione pelo Safari (Compartilhar → Adicionar à Tela de Início) e abra pelo ícone.',
+    'sem-suporte': 'Este navegador não recebe push. No iPhone, use o Painel instalado na Tela de Início.',
+    'sem-login': 'Entre na sua conta (Sincronizar) para ativar: o servidor precisa saber para onde mandar.',
+    negado: IOS ? 'As notificações do Painel estão bloqueadas. Libere em Ajustes do iPhone → Notificações → Painel.' : 'As notificações estão bloqueadas para este site. Libere nas configurações do navegador.',
+  }[st];
+  const bt = st === 'ativo'
+    ? `<div class="btnrow wrap"><button class="btn line sm" data-act="pushTestar"${pushBusy ? ' aria-disabled="true"' : ''}>${I('bell', 18)} Testar agora</button><button class="btn ghost sm" data-act="pushDesativar">Desligar aqui</button></div>`
+    : st === 'inativo' ? `<button class="btn block" style="margin-top:12px" data-act="pushAtivar"${pushBusy ? ' aria-disabled="true"' : ''}>${I('bell', 20)} Ativar lembretes</button>`
+    : st === 'sem-login' ? '<a class="btn line block" style="margin-top:12px" href="#/dinheiro/sincronizar">Entrar</a>' : '';
+  return `<div class="card"><div class="row-flex"><span class="badge-ic p">${I('bell', 20)}</span><div class="grow"><b>Lembrete do Mandarim</b><div class="small muted">Às 21h, se você ainda não fez os 10 min do dia. Com o dia de ontem em branco, o aviso vem mais forte.</div></div>${chip ? `<span class="chip st-${chip[1]}">${chip[0]}</span>` : ''}</div>
+    ${msg ? `<p class="small muted" style="margin-top:10px">${msg}</p>` : ''}${bt}</div>`;
 }
 
 function parseInbox(txt) {
@@ -4044,7 +4148,7 @@ window.addEventListener('resize', fitRestbar);
 
 
 // ---------- Render ----------
-const VERSION = '0.12.0';
+const VERSION = '0.13.0';
 function current() { const h = location.hash.replace(/^#\/?/, ''); return ROUTES[h] ? h : 'hoje'; }
 const TOP = ['hoje', 'saude', 'dinheiro', 'aprendizado', 'agenda', 'ficha'];
 const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
@@ -4078,6 +4182,7 @@ function render(keep, focusSel) {
   main.innerHTML = scr.html;
   app.classList.toggle('focus', scr.chrome === 'focus');
   app.classList.toggle('bare', scr.chrome === 'bare');
+  app.classList.toggle('wide', !!scr.wide);
   document.title = `${scr.title} · Painel`;
   document.querySelectorAll('.tab').forEach((a) => { if (a.dataset.tab === curTab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   fitRestbar();
@@ -4098,8 +4203,15 @@ function renderChrome() {
   const side = document.querySelector('.side');
   if (!side) return;
   const sfk = side.contains(document.activeElement) ? focusKey(document.activeElement) : null;
+  // A seção aberta mostra as subtelas; as outras ficam numa linha só, para a lateral caber na tela sem rolar.
+  const tab = TAB_OF(r);
   side.innerHTML = `<div class="brand"><img src="icons/icon-192.png" alt="">Painel</div>
-    ${NAV.map(([g, items]) => `<h2>${g}</h2><nav aria-label="${g}">${items.map(([k, l, ic]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ''}>${I(ic, 18)}${l}</a>`).join('')}</nav>`).join('')}`;
+    <button class="btn block side-add" data-act="registrar" aria-haspopup="dialog">${I('plus', 20)}Registrar</button>
+    ${NAV.map(([g, items]) => {
+      if (items.length === 1) { const [k, l, ic] = items[0]; return `<nav aria-label="${g}"><a class="grp" href="#/${k}" ${k === r ? 'aria-current="page"' : ''}>${I(ic, 18)}${l}</a></nav>`; }
+      if (!items.some(([k]) => TAB_OF(k) === tab)) { const [k, , ic] = items[0]; return `<nav aria-label="${g}"><a class="grp" href="#/${k}">${I(ic, 18)}${g}</a></nav>`; }
+      return `<h2>${g}</h2><nav aria-label="${g}">${items.map(([k, l, ic]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ''}>${I(ic, 18)}${l}</a>`).join('')}</nav>`;
+    }).join('')}`;
   if (sfk) side.querySelector(sfk)?.focus({ preventScroll: true });
 }
 const darkMQ = matchMedia('(prefers-color-scheme: dark)');
@@ -4180,6 +4292,7 @@ else if (!hashLogin && !SB.session() && SB.pending() && current() === 'hoje') go
 if (pruneReal()) save();
 render(false);
 renderChrome();
+pushRenovar();
 if (!checkDay()) nvPuxar(0); // com a nuvem e o dia velho, checkDay lê a nuvem antes de virar
 if (hashLogin && hashLogin !== 'ok') {
   // Com sessão, o aviso não cabe no formulário de login (que não aparece): vai num aviso passageiro.
