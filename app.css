@@ -522,3 +522,37 @@ details summary { cursor: pointer; min-height: 32px; display: flex; align-items:
 .kpis.k4 { grid-template-columns: repeat(2, 1fr); }
 .mesbar { display: flex; align-items: center; gap: 4px; margin: 8px 16px 0; }
 .mesbar b { flex: 1; text-align: center; }
+
+/* Mandarim */
+.zbar { position: relative; margin-top: 10px; }
+.zmark { position: absolute; top: -3px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.zmark i { width: 2px; height: 18px; background: var(--muted); border-radius: 1px; }
+.zmark.ok i { background: var(--primary); }
+.zmark small { font-size: 11px; color: var(--muted); margin-top: 1px; white-space: nowrap; }
+.zmark:last-child { transform: translateX(-100%); align-items: flex-end; }
+.zrow { gap: 10px; }
+.zrow .meta { white-space: normal; }
+.zstep { display: flex; align-items: center; gap: 0; flex: none; }
+.zstep .iconbtn { width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid var(--control); }
+.zstep b { min-width: 46px; text-align: center; font-size: 17px; font-weight: 750; line-height: 1.1; }
+.zstep b small { display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
+.zmais { margin-top: 6px; }
+.zmais summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; color: var(--primary); }
+.zgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.znota { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+.znota .ic { flex: none; margin-top: 1px; color: var(--a-foc); }
+.zdias { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; margin-top: 12px; }
+.zdias > div { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.zdias i { width: 100%; max-width: 22px; aspect-ratio: 1; border-radius: 6px; background: var(--surface-2); }
+.zdias .min i { background: color-mix(in srgb, var(--primary) 35%, var(--surface)); }
+.zdias .pad i { background: color-mix(in srgb, var(--primary) 70%, var(--surface)); }
+.zdias .turbo i { background: var(--primary); }
+.zdias .hoje i { box-shadow: inset 0 0 0 1.5px var(--primary); }
+.zdias .antes { opacity: .35; }
+.zdias small { font-size: 10px; color: var(--muted); }
+.zalvo { position: relative; }
+.zalvo > i { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--ink); border-radius: 1px; transform: translateX(-1px); }
+.zlist { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 15px; line-height: 1.4; }
+.zchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.zhoje .grow { min-width: 0; }
+.zhan { font-size: 20px; font-weight: 700; color: var(--a-foc); }

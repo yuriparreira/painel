@@ -9,6 +9,7 @@ import * as AL from './alimentos.js';
 import * as DT from './dieta.js';
 import * as PG from './pagar.js';
 import * as B3M from './b3.js';
+import * as ZH from './mandarim.js';
 // Dentro de uma moldura de outro site (clickjacking), o Painel não abre: o GitHub Pages não deixa mandar o cabeçalho que bloqueia isso.
 let emMoldura = true; try { emMoldura = window.top !== window.self; } catch { /* moldura de outro site */ }
 if (emMoldura) { document.body.textContent = 'O Painel só abre na própria página.'; throw new Error('Painel em moldura'); }
@@ -879,6 +880,7 @@ function Hoje() {
         ${qrow('corpo', 'Corpo', corpo)}${qrow('comb', 'Combustível', comb)}${qrow('missao', 'Missão', miss)}
         ${doneN < 3 ? `<p class="small muted" style="margin-top:4px">As três juntas dão +20 XP de bônus.${S.pausa ? ' Em Modo Pausa nada disso conta contra você.' : ''}</p>` : ''}
       </section>
+      ${zhHojeCard()}
       ${sec('Linha do dia', '<a href="#/agenda">Agenda</a>')}${agenda}
       ${sec('Dinheiro', D.REAL ? '<a href="#/dinheiro/contas">Contas</a>' : '')}${moneyCard}
       ${sec('Semana')}${week}`,
@@ -2721,12 +2723,145 @@ function Onboarding() {
   return { title: 'Boas-vindas', chrome: 'bare', html: `<div class="onb">${dots}${body}</div>` };
 }
 
+// ---------- Mandarim ----------
+// Estudo diário: minutos por método, Anki (revisões e palavras novas), fase pelas palavras que você sabe, marcos.
+// Os dados ficam no lastSets (mandarim.js explica as chaves) e vão para a nuvem como os treinos seus.
+const zhHoje = () => (isoOk(S.day) ? S.day : D.iso(diaNow()));
+const zhRes = () => ZH.resumo(S.lastSets, zhHoje());
+const zhDia = () => ZH.diaValido(S.lastSets[ZH.K_DIA + zhHoje()]);
+function zhPutDia(x) {
+  // XP uma vez por nível no dia (o nível premiado vai junto para a nuvem: o outro aparelho não paga de novo).
+  const mi = ZH.minutos(x), nv = ZH.NIVEIS.filter((n) => mi >= n.min);
+  const ganhos = nv.slice(x.xp || 0);
+  if (nv.length > (x.xp || 0)) x.xp = nv.length;
+  S.lastSets[ZH.K_DIA + zhHoje()] = ZH.paraGuardar(x);
+  save();
+  ganhos.forEach((n, i) => setTimeout(() => addXP(n.xp, `Mandarim: dia ${n.nome.toLowerCase()}`), i * 700));
+}
+const hTot = (min) => (min < 60 ? `${min} min` : `${n1(min / 60).replace(',0', '')} h`);
+const zhPct = (v) => Math.round(v * 100);
+function zhBarraDia(R) {
+  // Barra até o Turbo (60 min) com marcas no Mínimo e no Padrão.
+  const top = ZH.NIVEIS[2].min, v = Math.min(1, R.minHoje / top) * 100;
+  const marca = (n) => `<span class="zmark${R.minHoje >= n.min ? ' ok' : ''}" style="left:${(n.min / top) * 100}%"><i></i><small>${n.nome}</small></span>`;
+  return `<div class="zbar" role="img" aria-label="${R.minHoje} minutos hoje. Mínimo ${ZH.NIVEIS[0].min}, Padrão ${ZH.NIVEIS[1].min}, Turbo ${top}.">${bar(v, R.nivelHoje ? 'var(--primary)' : 'var(--a-foc)', 'lg')}${ZH.NIVEIS.map(marca).join('')}</div>`;
+}
+function zhFalta(R) {
+  const prox = ZH.NIVEIS.find((n) => R.minHoje < n.min);
+  if (!prox) return 'Dia turbo. Excelente.';
+  const meta = R.meta;
+  if (R.minHoje >= meta.min) return `Meta do dia (${meta.nome}) batida. Faltam ${prox.min - R.minHoje} min para o ${prox.nome}, se quiser.`;
+  return `Faltam ${prox.min - R.minHoje} min para o ${prox.nome}${prox.id === 'min' ? ': só ele já mantém a sequência' : ''}.`;
+}
+const zhMetRow = (m, x) => {
+  const v = x.m[m.id] || 0;
+  return `<div class="row zrow"><span class="badge-ic" style="color:${ZH.GRUPOS[m.g].cor}">${I(m.ic, 20)}</span><div class="grow"><div class="ttl">${m.nome}</div><div class="meta">${m.dica}</div></div>
+    <div class="zstep"><button class="iconbtn" data-act="zMin" data-arg="${m.id}:-5" aria-label="Tirar 5 minutos de ${m.nome}"${v ? '' : ' aria-disabled="true"'}>${I('minus', 20)}</button><b class="num" aria-live="polite">${v}<small> min</small></b><button class="iconbtn" data-act="zMin" data-arg="${m.id}:5" aria-label="Somar 5 minutos em ${m.nome}, agora ${v}">${I('plus', 20)}</button></div></div>`;
+};
+function Mandarim() {
+  const R = zhRes(), x = R.hoje, F = R.fase, cfgOk = !!R.cfg.ini;
+  const mes = zhHoje().slice(0, 7), grav = !!S.lastSets[ZH.K_GRAV + mes];
+  // Hoje
+  const nvChip = R.nivelHoje ? `<span class="chip p right">${I('check')} ${R.nivelHoje.nome}</span>` : `<span class="chip right">meta: ${R.meta.nome.toLowerCase()}</span>`;
+  const hoje = `<section class="card" aria-labelledby="zh-hoje"><div class="row-flex"><h3 id="zh-hoje">Hoje</h3>${nvChip}</div>
+    <div class="row-flex" style="margin-top:6px;align-items:baseline"><span class="big">${R.minHoje}</span><span class="muted">min</span></div>
+    ${zhBarraDia(R)}<p class="small muted" style="margin-top:22px">${zhFalta(R)}</p>
+    ${METODOS_FASE(F).map((m) => zhMetRow(m, x)).join('')}
+    <details class="zmais"><summary class="small">Outros métodos</summary>${ZH.METODOS.filter((m) => !METODOS_FASE(F).includes(m)).map((m) => zhMetRow(m, x)).join('')}</details></section>`;
+  // Anki
+  const anki = `<section class="card" aria-labelledby="zh-anki"><div class="row-flex"><h3 id="zh-anki">Anki de hoje</h3><span class="chip right num">${R.rev7} revisões em 7 dias</span></div>
+    <div class="zgrid"><label class="field" style="margin:0"><span>Revisões feitas</span><input class="input num" id="zh-rev" data-in="zhrev" inputmode="numeric" value="${x.rev || ''}" placeholder="0"></label>
+    <label class="field" style="margin:0"><span>Palavras novas</span><input class="input num" id="zh-nov" data-in="zhnov" inputmode="numeric" value="${x.nov || ''}" placeholder="0"></label></div>
+    <div id="zh-cota">${zhCota(F, x, R.ankiPesado)}</div>
+    <p class="xs muted" style="margin-top:10px">Os números vêm da tela inicial do Anki. Cada palavra nova com imagem mental e uma frase de exemplo.</p></section>`;
+  // Progresso
+  const pp = R.proxPal, ph = R.proxH, horas = R.totMin / 60;
+  const faseIni = F.n === 0 ? 0 : F.de, faseFim = F.n === 0 ? 50 : F.ate;
+  const prog = `<section class="card" aria-labelledby="zh-prog"><h3 id="zh-prog">Progresso</h3>
+    ${zhLinha('Palavras que você sabe', `${fmtInt(R.pal)}${pp ? ` / ${fmtInt(pp[0])}${pp[1] ? ` · ${pp[1]}` : ''}` : ''}`, pp ? (R.pal / pp[0]) * 100 : 100, 'var(--a-for)')}
+    ${zhLinha('Horas de estudo', `${n1(horas).replace(',0', '')}${ph ? ` / ${ph} h` : ' h'}`, ph ? (horas / ph) * 100 : 100, 'var(--info)')}
+    ${zhLinha(`Fase ${F.n} · ${F.nome}`, F.n === 0 ? `dia ${Math.min(R.desde + 1, 7)} de 7` : `${fmtInt(R.pal)} de ${fmtInt(faseFim)} palavras`, F.n === 0 ? ((R.desde + 1) / 7) * 100 : ((R.pal - faseIni) / (faseFim - faseIni)) * 100, 'var(--a-foc)')}
+    <div class="kpis"><div class="kpi"><span>Sequência</span><b>${diasTxt(R.seq)}</b></div><div class="kpi"><span>Dias estudados</span><b>${R.diasEst}</b></div><div class="kpi"><span>Começou</span><b>${dShort(dayAt(R.ini))}</b></div></div></section>`;
+  // Consistência
+  const cls = (u) => (u.antes ? 'antes' : u.nv ? u.nv.id : u.d === zhHoje() ? 'hoje' : 'nada');
+  const cons = `<section class="card" aria-labelledby="zh-cons"><div class="row-flex"><h3 id="zh-cons">Últimos 14 dias</h3></div>
+    <div class="zdias">${R.ult.map((u) => `<div class="${cls(u)}" title="${dShort(dayAt(u.d))}: ${u.min} min"><i></i><small>${wd(dayAt(u.d)).slice(0, 1)}</small></div>`).join('')}</div>
+    <p class="sr">${R.ult.filter((u) => !u.antes).map((u) => `${dShort(dayAt(u.d))}: ${u.min} minutos`).join('; ')}</p>
+    <div class="legend"><span><i style="--c:var(--surface-2);height:8px"></i>nada</span><span><i style="--c:color-mix(in srgb, var(--primary) 35%, var(--surface));height:8px"></i>mínimo</span><span><i style="--c:color-mix(in srgb, var(--primary) 70%, var(--surface));height:8px"></i>padrão</span><span><i style="--c:var(--primary);height:8px"></i>turbo</span></div>
+    <p class="small" style="margin-top:10px">${R.ontemFalhou && !R.nivelHoje ? '<b>Ontem ficou sem estudo: hoje é o dia de não falhar duas vezes.</b> 10 minutos bastam.' : R.duplas ? `Dois dias seguidos sem estudo ${R.duplas === 1 ? 'uma vez' : `${R.duplas} vezes`} nos últimos 30 dias. A regra é nunca falhar dois seguidos.` : 'Nenhuma falta dupla nos últimos 30 dias. É isso que importa, mais que a sequência perfeita.'}</p></section>`;
+  // Métodos: divisão dos últimos 7 dias contra o alvo da fase
+  const G = Object.keys(ZH.GRUPOS).filter((g) => F.alvo[g] || R.g7[g]);
+  const met = `<section class="card" aria-labelledby="zh-met"><div class="row-flex"><h3 id="zh-met">Métodos em 7 dias</h3><span class="chip right num">${hTot(R.m7)}</span></div>
+    ${R.m7 ? G.map((g) => { const real = R.g7[g] / R.m7, alvo = F.alvo[g] || 0; return `<div style="margin-top:12px"><div class="row-flex small"><span class="grow b">${ZH.GRUPOS[g].nome}</span><span class="muted num">${zhPct(real)}% · alvo ${zhPct(alvo)}%</span></div><div class="zalvo">${bar(real * 100, ZH.GRUPOS[g].cor)}${alvo ? `<i style="left:${zhPct(alvo)}%" aria-hidden="true"></i>` : ''}</div></div>`; }).join('') : '<p class="small muted" style="margin-top:8px">Registre os minutos de hoje para ver a divisão entre vocabulário, input e fala.</p>'}
+    ${R.m7 ? `<p class="small muted" style="margin-top:10px">${zhConselho(R)}</p>` : ''}
+    ${Object.keys(R.porMetodo).length ? `<details class="zmais"><summary class="small">Total por método desde o início</summary><table class="bp" style="margin-top:8px">${ZH.METODOS.filter((m) => R.porMetodo[m.id]).map((m) => `<tr><td>${m.nome}</td><td class="num">${hTot(R.porMetodo[m.id])}</td></tr>`).join('')}<tr><td>Palavras novas no Anki</td><td class="num">${fmtInt(R.totNov)}</td></tr></table></details>` : ''}</section>`;
+  // Fase: o que fazer agora
+  const fase = `<section class="card soft" aria-labelledby="zh-fase"><div class="row-flex">${I('target')}<h3 id="zh-fase">Fase ${F.n}: ${F.nome}</h3></div><ul class="zlist">${F.faz.map((t) => `<li>${t}</li>`).join('')}</ul></section>`;
+  // Marcos e gravação do mês
+  const marcos = `<section class="card" aria-labelledby="zh-marcos"><h3 id="zh-marcos">Marcos</h3>
+    <div class="zchips">${ZH.MARCOS_PAL.map(([n, l]) => `<span class="chip${R.pal >= n ? ' p' : ''}">${R.pal >= n ? I('check') : ''}${fmtInt(n)} palavras${l ? ` · ${l}` : ''}</span>`).join('')}</div>
+    <div class="zchips">${ZH.MARCOS_H.map((n) => `<span class="chip${horas >= n ? ' p' : ''}">${horas >= n ? I('check') : ''}${n} h</span>`).join('')}</div>
+    <button class="row" data-act="zGrav" aria-pressed="${grav}"><span class="badge-ic${grav ? ' p' : ''}">${I(grav ? 'check' : 'clock', 20)}</span><div class="grow"><div class="ttl">Gravação de ${monLong(dayAt(zhHoje()))}</div><div class="meta" style="white-space:normal">${grav ? 'Feita. Compare com as anteriores: é o melhor remédio contra a sensação de estagnação.' : '1 minuto falando sobre o seu dia, gravado no celular. Mesmo tema todo mês. Vale 15 XP.'}</div></div></button></section>`;
+  const dicas = `${sec('Para não esquecer')}<div class="card"><ul class="zlist">
+    <li>Nenhuma palavra sem imagem: componentes + significado + som + tom numa cena absurda.</li>
+    <li>Toda palavra entra com uma frase de exemplo e áudio. Leia a frase em voz alta na revisão.</li>
+    <li>Recuperar vale mais que reconhecer: veja em português e diga o chinês inteiro antes de virar o cartão.</li>
+    <li>Errou? Refaça a imagem, não repita o cartão 10 vezes. Caiu 3 vezes, recrie do zero.</li>
+    <li>Fala em rajadas: 3 a 5 vezes por dia, 1 a 2 minutos narrando o que está fazendo.</li></ul></div>`;
+  return {
+    title: 'Mandarim',
+    html: `${hdr('Mandarim 中文', `Fase ${F.n} · ${F.nome} · dia ${R.desde + 1}`, `<button class="iconbtn" data-act="zCfg" aria-label="Ajustes do mandarim">${I('sliders')}</button>`)}
+      ${cfgOk ? '' : `<div class="card soft"><p class="small"><b>Primeira vez?</b> Diga quando começou e quantas palavras já sabe, para a fase e as barras ficarem certas.</p><button class="btn sm line" style="margin-top:10px" data-act="zCfg">Ajustar</button></div>`}
+      ${hoje}${anki}${prog}${cons}${met}${fase}${marcos}${dicas}`,
+  };
+}
+// Os métodos que a fase usa ficam à vista; os outros, em "Outros métodos".
+const FASE_MET = { 0: ['pron', 'audio'], 1: ['anki', 'novos', 'audio'], 2: ['anki', 'novos', 'audio', 'leitura', 'fala'], 3: ['anki', 'novos', 'audio', 'leitura', 'video', 'fala'], 4: ['anki', 'audio', 'leitura', 'video', 'fala'] };
+const METODOS_FASE = (F) => ZH.METODOS.filter((m) => FASE_MET[F.n].includes(m.id));
+// Cartão do Mandarim na tela Hoje: minutos do dia contra a meta, fase e sequência.
+function zhHojeCard() {
+  const R = zhRes(), m = R.meta, ok = R.minHoje >= m.min;
+  const sub = R.ontemFalhou && !R.nivelHoje ? 'Ontem ficou sem estudo: 10 min hoje mantêm a regra' : `Fase ${R.fase.n} · ${R.fase.nome} · sequência de ${diasTxt(R.seq)}`;
+  return `<a class="card cardlink zhoje" href="#/mandarim" aria-label="Mandarim: ${R.minHoje} de ${m.min} minutos hoje. ${esc(sub)}"><span class="badge-ic${ok ? ' p' : ''}">${ok ? I('check') : '<b class="zhan">中</b>'}</span><div class="grow"><div class="row-flex"><b class="grow">Mandarim</b><span class="small muted num">${R.minHoje}/${m.min} min</span></div>${bar((R.minHoje / m.min) * 100, ok ? 'var(--primary)' : 'var(--a-foc)')}<div class="small muted" style="margin-top:4px">${esc(sub)}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`;
+}
+const zhLinha = (l, v, p, c) => `<div style="margin-top:12px"><div class="row-flex small"><span class="grow b">${l}</span><span class="muted num">${v}</span></div>${bar(p, c)}</div>`;
+function zhConselho(R) {
+  const F = R.fase, pior = Object.keys(F.alvo).map((g) => [g, F.alvo[g] - R.g7[g] / R.m7]).sort((a, b) => b[1] - a[1])[0];
+  if (!pior || pior[1] < 0.12) return 'A divisão está perto do alvo da fase. Siga assim.';
+  const g = pior[0];
+  return g === 'inp' ? 'Pouco input: ponha o áudio de ouvir e repetir no cardio ou no caminho. Conta como tempo de estudo.'
+    : g === 'voc' ? 'Pouco vocabulário: as palavras novas são o motor desta fase. 10 minutos de Anki antes de qualquer outra coisa.'
+    : g === 'fala' ? 'Pouca fala: 3 rajadas de 1 a 2 minutos narrando o dia já mudam isso. Ou 10 minutos com a IA.'
+    : 'Pouca pronúncia: 5 minutos de pares de tons por dia nesta semana.';
+}
+// Revisões e palavras novas do Anki: grava a cada tecla; a tela é redesenhada ao sair do campo.
+function zhCota(F, x, pesado) {
+  const cota = F.cota;
+  return `${cota ? `<div style="margin-top:12px"><div class="row-flex small"><span class="grow">Cota da fase: ${cota} novas por dia</span><b class="num">${x.nov} de ${cota}</b></div>${bar((x.nov / cota) * 100, x.nov > cota * 1.5 ? 'var(--danger)' : null)}</div>` : '<p class="small muted" style="margin-top:10px">Na semana de pronúncia ainda não há palavras novas: foco em tons e sons.</p>'}
+    ${pesado ? `<p class="znota">${I('info', 18)}<span><b>Anki pesado hoje.</b> Se passar de 35 a 40 min com frequência, pause as palavras novas por 3 a 5 dias e volte com metade da cota.</span></p>` : ''}
+    ${cota && x.nov > cota * 1.5 ? `<p class="znota">${I('info', 18)}<span>Acima da cota: as revisões de daqui a algumas semanas crescem junto (cerca de 10 por palavra nova).</span></p>` : ''}`;
+}
+function zhNum(el) {
+  const v = parseInt(String(el.value).replace(/\D/g, ''), 10), x = zhDia();
+  if (el.dataset.in === 'zhrev') x.rev = Number.isFinite(v) ? Math.min(v, 5000) : 0; else x.nov = Number.isFinite(v) ? Math.min(v, 500) : 0;
+  S.lastSets[ZH.K_DIA + zhHoje()] = ZH.paraGuardar(x); save();
+  const c = document.getElementById('zh-cota'); if (c) { const R = zhRes(); c.innerHTML = zhCota(R.fase, x, R.ankiPesado); }
+}
+function zhCfgSheet() {
+  const c = ZH.cfgValida(S.lastSets[ZH.K_CFG]), ini = c.ini || ZH.resumo(S.lastSets, zhHoje()).ini;
+  openSheet('Ajustes do mandarim', `<label class="field" style="margin-top:0"><span>Comecei em</span><input class="input" type="date" id="zc-ini" value="${esc(ini)}" max="${esc(zhHoje())}"></label>
+    <label class="field"><span>Palavras que eu já sabia antes de usar o Painel</span><input class="input num" id="zc-base" inputmode="numeric" value="${c.base || ''}" placeholder="0"></label>
+    <div class="field"><span id="zc-meta-l">Meta de todo dia</span><div class="seg" role="group" aria-labelledby="zc-meta-l">${ZH.NIVEIS.map((n) => `<button type="button" aria-pressed="${c.meta === n.id}" data-act="zMeta" data-arg="${n.id}">${n.nome} · ${n.min}</button>`).join('')}</div></div>
+    <p class="xs muted" style="margin-top:8px">O Mínimo (10 min) é o que mantém a sequência. A fase muda sozinha pelas palavras: 500, 1.000 e 2.000.</p>
+    <button class="btn block" style="margin-top:16px" data-act="zCfgSalvar">Salvar</button>`, 'zc');
+}
+
 const ROUTES = {
   onboarding: Onboarding, hoje: Hoje, saude: Saude, 'saude/treino': Treino, 'saude/treino-editar': EditarTreino, 'saude/exercicios': Exercicios, 'saude/campanha': Campanha, 'saude/dieta': Dieta, 'saude/refeicao': Refeicao, 'saude/exames': Exames,
   'saude/treinos': Treinos, 'saude/medidas': Medidas, 'saude/dieta-plano': DietaPlano, 'saude/dieta-modelos': DietaModelos, 'saude/dieta-ref': DietaRef, 'saude/dieta-alimentos': DietaAlimentos,
   dinheiro: Dinheiro, 'dinheiro/contas': Contas, 'dinheiro/cartoes': Cartoes, 'dinheiro/patrimonio': Patrimonio, 'dinheiro/importar': Importar, 'dinheiro/sincronizar': Sincronizar,
   'dinheiro/lancamentos': Lancamentos, 'dinheiro/categorias': PlanoContas,
-  agenda: Agenda, ficha: Ficha, ajustes: Ajustes,
+  agenda: Agenda, ficha: Ficha, ajustes: Ajustes, mandarim: Mandarim,
 };
 const TAB_OF = (r) => (r.startsWith('saude') ? 'saude' : r.startsWith('dinheiro') ? 'dinheiro' : r === 'agenda' ? 'agenda' : ['ficha', 'ajustes'].includes(r) ? 'ficha' : 'hoje');
 // Navegação lateral no computador.
@@ -2735,6 +2870,7 @@ const NAV = [
   ['Saúde', [['saude', 'Resumo', 'heart'], ['saude/treinos', 'Treino', 'dumbbell'], ['saude/exercicios', 'Exercícios', 'search'], ['saude/campanha', 'Plano de treino', 'target'], ['saude/dieta', 'Dieta de hoje', 'utensils'], ['saude/dieta-plano', 'Plano alimentar', 'note'], ['saude/dieta-alimentos', 'Alimentos', 'search'], ['saude/medidas', 'Medidas', 'scale'], ['saude/exames', 'Exames', 'flask']]],
   ['Dinheiro', [['dinheiro', 'Visão geral', 'wallet'], ['dinheiro/contas', 'Contas a pagar', 'receipt'], ['dinheiro/cartoes', 'Cartões e faturas', 'card'], ['dinheiro/patrimonio', 'Patrimônio', 'pie'], ['dinheiro/lancamentos', 'Lançamentos', 'file'], ['dinheiro/categorias', 'Plano de contas', 'tag'], ['dinheiro/sincronizar', 'Sincronizar', 'link']]],
   ['Assessor', [['agenda', 'Agenda e tarefas', 'calendar']]],
+  ['Estudos', [['mandarim', 'Mandarim', 'book']]],
   ['Personagem', [['ficha', 'Ficha do personagem', 'shield'], ['ajustes', 'Integrações e ajustes', 'sliders']]],
 ];
 
@@ -3034,7 +3170,7 @@ function examSheet(n) {
     <p class="xs muted" style="margin-top:10px">Referência do laboratório de cada data. Não é diagnóstico.</p>`, 'exs');
 }
 function quickAdd() {
-  const items = [['openCheckin', 'Check-in', 'scale'], ['nav:saude/treino', 'Treino', 'dumbbell'], ['nav:saude/dieta', 'Refeição', 'utensils'], ['expense', 'Gasto', 'wallet'], ['task', 'Tarefa ou nota', 'note'], ['nav:dinheiro/contas', 'Contas', 'receipt']];
+  const items = [['openCheckin', 'Check-in', 'scale'], ['nav:saude/treino', 'Treino', 'dumbbell'], ['nav:saude/dieta', 'Refeição', 'utensils'], ['expense', 'Gasto', 'wallet'], ['task', 'Tarefa ou nota', 'note'], ['nav:dinheiro/contas', 'Contas', 'receipt'], ['nav:mandarim', 'Mandarim', 'book']];
   openSheet('Registrar', `<div class="qa">${items.map(([a, l, ic]) => `<button data-act="qa" data-arg="${a}">${I(ic)}<span>${l}</span></button>`).join('')}</div>`, 'qa');
 }
 const radios = (label, id, opts, sel, labels = {}, icons = {}) => `<div class="field"><span id="${id}">${label}</span><div class="picks" role="radiogroup" aria-labelledby="${id}">${opts.map((c) => `<button type="button" class="pick${icons[c] ? ' wic' : ''}" role="radio" aria-checked="${c === sel}" tabindex="${c === sel ? 0 : -1}" data-act="radio" data-arg="${esc(c)}" data-val="${esc(c)}">${icons[c] ? I(icons[c], 18) : ''}${esc(labels[c] || c)}</button>`).join('')}</div></div>`;
@@ -3130,6 +3266,25 @@ const A = {
   atRun: () => { AT.pend = Date.now(); },
   onbRestore: () => { S.onboarded = true; S.onbStep = 0; save(); go('#/dinheiro/sincronizar', true); },
   closeSheet: () => closeSheet(),
+  // Mandarim
+  zMin: (arg) => {
+    const [m, d] = String(arg).split(':'), x = ZH.comMinutos(S.lastSets[ZH.K_DIA + zhHoje()], m, Number(d) || 0);
+    zhPutDia(x); render(true);
+  },
+  zGrav: () => {
+    const k = ZH.K_GRAV + zhHoje().slice(0, 7);
+    if (S.lastSets[k]) { delete S.lastSets[k]; save(); render(true); toast('Gravação desmarcada'); return; }
+    S.lastSets[k] = { t: Date.now() }; save(); render(true); addXP(15, 'Gravação do mês');
+  },
+  zCfg: () => zhCfgSheet(),
+  zMeta: (id, t) => { t.closest('.seg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === t))); },
+  zCfgSalvar: () => {
+    const ini = document.getElementById('zc-ini')?.value, base = parseInt(document.getElementById('zc-base')?.value || '0', 10);
+    const meta = sheetRoot.querySelector('[data-act="zMeta"][aria-pressed="true"]')?.dataset.arg;
+    if (!isoOk(ini) || ini > zhHoje()) { toast('Escolha uma data até hoje.'); return; }
+    S.lastSets[ZH.K_CFG] = { ...ZH.cfgValida({ ini, base: Number.isFinite(base) ? base : 0, meta }), t: Date.now() };
+    save(); closeSheet(); render(true); toast('Ajustes salvos');
+  },
   closeSheetNav: (_, el, e) => { const href = el?.getAttribute?.('href'); if (href) { e.preventDefault(); navFromSheet(href); } else closeSheet(true, false); },
   back: (_, el, e) => { e.preventDefault(); history.back(); },
   quest: (k) => {
@@ -3747,6 +3902,7 @@ document.addEventListener('input', (e) => {
   const el = e.target.closest('[data-in]'); if (!el) return;
   if (el.dataset.in === 'sbcode') { LG.code = el.value; return; }
   if (el.dataset.in === 'sbemail') { LG.email = el.value; return; }
+  if (el.dataset.in === 'zhrev' || el.dataset.in === 'zhnov') { zhNum(el); return; }
   if (el.dataset.in === 'nome') { S.nome = el.value.trim().slice(0, 30); save(); return; }
   if (el.dataset.in === 'weight') { pesoRasc = el.value; return; }
   if (el.dataset.in === 'setkg' || el.dataset.in === 'setreps') setVal(el);
@@ -3876,10 +4032,10 @@ window.addEventListener('resize', fitRestbar);
 
 
 // ---------- Render ----------
-const VERSION = '0.11.1';
+const VERSION = '0.12.0';
 function current() { const h = location.hash.replace(/^#\/?/, ''); return ROUTES[h] ? h : 'hoje'; }
 const TOP = ['hoje', 'saude', 'dinheiro', 'agenda', 'ficha'];
-const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
+const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', mandarim: 'Mandarim', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
 let lastRoute = null, curTab = 'hoje', shownIdx = null;
 function render(keep, focusSel) {
   aplicarDieta(); aplicarB3();

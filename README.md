@@ -42,6 +42,7 @@ icons.js              ícones de traço em SVG
 alimentos.js          busca de alimentos (TACO no aparelho, Open Food Facts pela internet) e conta de calorias e macros
 dieta.js              planos de dieta: modelos prontos (TACO), cópia do plano do Supabase e conferência dos planos seus
 b3.js                 lê o relatório mensal da B3 (Excel) no próprio aparelho, sem biblioteca
+mandarim.js           estudo de mandarim: fases, métodos, Anki, sequência e marcos (só lógica)
 pagar.js              contas a pagar lançadas no app: uma vez, parceladas ou todo mês (vencimentos e parcelas)
 taco.js               Tabela Brasileira de Composição de Alimentos (TACO, 4ª ed., NEPA/UNICAMP), 597 alimentos por 100 g
 sw.js                 service worker: funciona offline após a primeira visita
@@ -181,3 +182,5 @@ Comparando com apps de finanças (Nubank, Mobills, Organizze), de dieta (MyFitne
 
 - Folha que abre já com o cursor num campo (Adicionar exercício, Trocar exercício, Gasto rápido, Lançar à mão, nomes) aparece no lugar, sem subir de fora da tela. No iPhone, focar um campo que ainda estava abaixo da tela fazia o sistema rolar o app inteiro para mostrá-lo enquanto o teclado subia: a página e a barra de descanso apareciam por cima da folha e a folha pulava de posição.
 - O contêiner do app nunca fica rolado (se o sistema rolar, volta para o topo) e a folha acompanha o teclado com uma transição curta, uma atualização por quadro.
+
+- **Mandarim** (`mandarim.js`, 0.12.0): tela Mandarim (no Hoje, no Registrar e no menu Estudos). Minutos por método (Anki, palavras novas, ouvir e repetir, leitura, vídeo, fala, pronúncia) com dia Mínimo 10, Padrão 30 e Turbo 60 min (XP uma vez por nível), revisões e palavras novas do Anki com a cota da fase, fase pelas palavras (500, 1.000, 2.000), barras de palavras, horas e fase, últimos 14 dias com a regra de nunca falhar dois seguidos, divisão dos métodos em 7 dias contra o alvo da fase, marcos (HSK e horas) e gravação do mês. Fica nos seus registros (`lastSets`: `~zc` ajustes, `~zh:AAAA-MM-DD` dia, `~zg:AAAA-MM` gravação) e vai para a nuvem com o login.
