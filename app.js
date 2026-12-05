@@ -10,6 +10,8 @@ import * as DT from './dieta.js';
 import * as PG from './pagar.js';
 import * as B3M from './b3.js';
 import * as ZH from './mandarim.js';
+import * as TN from './tons.js';
+import * as CW from './cartoes.js';
 // Dentro de uma moldura de outro site (clickjacking), o Painel não abre: o GitHub Pages não deixa mandar o cabeçalho que bloqueia isso.
 let emMoldura = true; try { emMoldura = window.top !== window.self; } catch { /* moldura de outro site */ }
 if (emMoldura) { document.body.textContent = 'O Painel só abre na própria página.'; throw new Error('Painel em moldura'); }
@@ -136,6 +138,7 @@ function defaults() {
     draftExpense: '', inboxDraft: '', missaoRef: null, corpoKey: null, corpoMin: 0, combByMeals: false, expenses: [], mealXp: {}, inboxXp: 0, prToday: false,
     best1rm: {}, lastSets: {}, brasaAt: null, hist: {}, dias: {}, semXp: {}, conq: {}, qxp: {},
     paidAmt: {}, paidAt: {}, txUsados: [], good: {}, bossSeed: 0, bossMonth: null, bossWon: null, bossWonDay: null,
+    zs: null, // sessão guiada do Mandarim: cronômetro e passo aberto, só neste aparelho
   };
 }
 const dayAt = (isoStr) => new Date(isoStr + 'T12:00');
@@ -244,6 +247,7 @@ function sane(stored) {
   if (out.edAlvo && !['A', 'B', 'C'].includes(out.edAlvo) && !isP(out.edAlvo)) out.edAlvo = null;
   if (out.rest && !(out.rest.end > 0)) out.rest = null;
   if (out.refEd != null && typeof out.refEd !== 'string') out.refEd = null;
+  if (out.zs && (typeof out.zs !== 'object' || !isoOk(out.zs.d) || !out.zs.acc || typeof out.zs.acc !== 'object' || !Array.isArray(out.zs.pul) || !Array.isArray(out.zs.av))) out.zs = null;
   out.inbox = out.inbox.filter((x) => x && typeof x.t === 'string');
   out.expenses = out.expenses.filter((x) => x && Number.isFinite(x.v));
   return out;
@@ -2767,17 +2771,24 @@ function Mandarim() {
   const mes = zhHoje().slice(0, 7), grav = ZH.feito(S.lastSets[ZH.K_GRAV + mes]).f;
   // Hoje
   const nvChip = R.nivelHoje ? `<span class="chip p right">${I('check')} ${R.nivelHoje.nome}</span>` : `<span class="chip right">meta: ${R.meta.nome.toLowerCase()}</span>`;
+  // O estudo começa pela sessão guiada; à mão ficam as brechas e o que você fez fora dela.
+  const SS = zsSessao(), NS = ZH.NIVEIS.find((n) => n.id === SS.Ses.tam);
+  const cta = SS.fim ? `<a class="btn line block zcta" href="#/aprendizado/mandarim/estudar">${I('check', 20)}Sessão de hoje feita</a>`
+    : `<a class="btn block zcta" href="#/aprendizado/mandarim/estudar">${I('play', 20)}${SS.nF ? `Continuar a sessão · passo ${SS.nF + 1} de ${SS.nT}` : `Estudar agora · ${NS.nome}, ${SS.Ses.total} min`}</a>`;
+  const aMao = [...MF, ...ZH.METODOS.filter((m) => !MF.includes(m))].filter((m) => m.id !== 'brecha');
   const hoje = `<section class="card" aria-labelledby="zh-hoje"><div class="row-flex"><h3 id="zh-hoje">Hoje</h3>${nvChip}</div>
     <div class="row-flex" style="margin-top:6px;align-items:baseline"><span class="big">${R.minHoje}</span><span class="muted">min de foco</span>${R.brechaHoje ? `<span class="small muted right num">+ ${hTot(R.brechaHoje)} nas brechas</span>` : ''}</div>
-    ${zhBarraDia(R)}<p class="small muted" style="margin-top:22px">${zhFalta(R)}</p>
-    ${MF.map((m) => zhMetRow(m, x)).join('')}
-    <details class="zmais"><summary class="small">Outros métodos</summary>${ZH.METODOS.filter((m) => !MF.includes(m)).map((m) => zhMetRow(m, x)).join('')}</details></section>`;
+    ${zhBarraDia(R)}<p class="small muted" style="margin-top:22px">${zhFalta(R)}</p>${cta}
+    ${zhMetRow(ZH.METODOS.find((m) => m.id === 'brecha'), x)}
+    <details class="zmais" data-k="zmao"${detOpen('zmao')}><summary class="small">Registrar à mão: estudo fora da sessão</summary>${aMao.map((m) => zhMetRow(m, x)).join('')}</details></section>`;
   // Anki
-  const anki = `<section class="card" aria-labelledby="zh-anki"><div class="row-flex"><h3 id="zh-anki">Anki de hoje</h3><span class="chip right num">${R.rev7} revisões em 7 dias</span></div>
-    <div class="zgrid"><label class="field" style="margin:0"><span>Revisões feitas</span><input class="input num" id="zh-rev" data-in="zhrev" inputmode="numeric" value="${x.rev || ''}" placeholder="0"></label>
+  const CP = cwPainel();
+  const anki = `<section class="card" aria-labelledby="zh-anki"><div class="row-flex"><h3 id="zh-anki">Flashcards de hoje</h3><span class="chip right num">${R.rev7} revisões em 7 dias</span></div>
+    <a class="btn block" style="margin-top:10px" href="#/aprendizado/mandarim/flashcards">${I('refresh', 20)}${CP.fila.length ? `Revisar ${CP.fila.length} ${CP.fila.length === 1 ? 'cartão' : 'cartões'}` : 'Abrir os flashcards'}</a>
+    <div class="zgrid" style="margin-top:12px"><label class="field" style="margin:0"><span>Revisões feitas</span><input class="input num" id="zh-rev" data-in="zhrev" inputmode="numeric" value="${x.rev || ''}" placeholder="0"></label>
     <label class="field" style="margin:0"><span>Palavras novas</span><input class="input num" id="zh-nov" data-in="zhnov" inputmode="numeric" value="${x.nov || ''}" placeholder="0"></label></div>
     <div id="zh-cota">${zhCota(F, x, R.ankiPesado)}</div>
-    <p class="xs muted" style="margin-top:10px">Os números vêm da tela inicial do Anki. Cada palavra nova com imagem mental e uma frase de exemplo.</p></section>`;
+    <p class="xs muted" style="margin-top:10px">O que você faz nos flashcards do app entra sozinho. Se usar o Anki, some aqui os números da tela inicial dele. ${CP.sabidas} de ${CP.total} palavras do plano aprendidas.</p></section>`;
   // Progresso
   const pp = R.proxPal, ph = R.proxH, horas = R.totMin / 60;
   const faseIni = F.n === 0 ? 0 : F.de, faseFim = F.n === 0 ? 50 : F.ate;
@@ -2800,7 +2811,7 @@ function Mandarim() {
     ${R.m7 ? G.map((g) => { const real = R.g7[g] / R.m7, alvo = F.alvo[g] || 0; return `<div style="margin-top:12px"><div class="row-flex small"><span class="grow b">${ZH.GRUPOS[g].nome}</span><span class="muted num">${zhPct(real)}% · ${alvo ? `alvo ${zhPct(alvo)}%` : 'bloco extra'}</span></div><div class="zalvo">${bar(real * 100, ZH.GRUPOS[g].cor)}${alvo ? `<i style="left:${zhPct(alvo)}%" aria-hidden="true"></i>` : ''}</div></div>`; }).join('') : '<p class="small muted" style="margin-top:8px">Registre os minutos de hoje para ver a divisão entre vocabulário, input e fala.</p>'}
     ${R.m7 ? `<p class="small muted" style="margin-top:10px">${zhConselho(R)}</p>` : ''}
     ${R.b7 ? `<p class="small muted" style="margin-top:8px">Mais ${hTot(R.b7)} de escuta nas brechas, fora da divisão do foco.</p>` : ''}
-    ${Object.keys(R.porMetodo).length ? `<details class="zmais"><summary class="small">Total por método desde o início</summary><table class="bp" style="margin-top:8px">${ZH.METODOS.filter((m) => R.porMetodo[m.id]).map((m) => `<tr><td>${m.nome}</td><td class="num">${hTot(R.porMetodo[m.id])}</td></tr>`).join('')}<tr><td>Palavras novas no Anki</td><td class="num">${fmtInt(R.totNov)}</td></tr></table></details>` : ''}</section>`;
+    ${Object.keys(R.porMetodo).length ? `<details class="zmais"><summary class="small">Total por método desde o início</summary><table class="bp" style="margin-top:8px">${ZH.METODOS.filter((m) => R.porMetodo[m.id]).map((m) => `<tr><td>${m.nome}</td><td class="num">${hTot(R.porMetodo[m.id])}</td></tr>`).join('')}<tr><td>Palavras novas</td><td class="num">${fmtInt(R.totNov)}</td></tr></table></details>` : ''}</section>`;
   // Fase: o que fazer agora, o que falta para avançar, os materiais dela e a cultura da semana
   const fase = `<section class="card soft" aria-labelledby="zh-fase"><div class="row-flex">${I('target')}<h3 id="zh-fase">Fase ${F.n}: ${F.nome}</h3></div><ul class="zlist">${F.faz.map((t) => `<li>${t}</li>`).join('')}</ul>${zhAvancar(R, horas)}</section>
     ${zhMateriais(F)}${zhCultura(R)}`;
@@ -2839,9 +2850,10 @@ const FASE_MET = { 0: ['pron', 'audio', 'brecha'], 1: ['anki', 'novos', 'audio',
 const METODOS_FASE = (F, R) => ZH.METODOS.filter((m) => FASE_MET[F.n].includes(m.id) || (m.id === 'pron' && F.n === 1 && R && R.desde < 42));
 // Cartão do Mandarim na tela Hoje: minutos do dia contra a meta, fase e sequência.
 function zhHojeCard() {
-  const R = zhRes(), m = R.meta, ok = R.minHoje >= m.min;
-  const sub = R.ontemFalhou && !R.nivelHoje ? 'Ontem ficou sem estudo: 10 min hoje mantêm a regra' : `Fase ${R.fase.n} · ${R.fase.nome} · sequência de ${diasTxt(R.seq)}`;
-  return `<a class="card cardlink zhoje" href="#/aprendizado/mandarim" aria-label="Mandarim: ${R.minHoje} de ${m.min} minutos hoje. ${esc(sub)}"><span class="badge-ic${ok ? ' p' : ''}">${ok ? I('check') : '<b class="zhan">中</b>'}</span><div class="grow"><div class="row-flex"><b class="grow">Mandarim</b><span class="small muted num">${R.minHoje}/${m.min} min</span></div>${bar((R.minHoje / m.min) * 100, ok ? 'var(--primary)' : 'var(--a-foc)')}<div class="small muted" style="margin-top:4px">${esc(sub)}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`;
+  const R = zhRes(), m = R.meta, ok = R.minHoje >= m.min, SS = zsSessao(), NS = ZH.NIVEIS.find((n) => n.id === SS.Ses.tam);
+  const sub = SS.fim ? `Sessão feita · fase ${R.fase.n} · sequência de ${diasTxt(R.seq)}` : R.ontemFalhou && !R.nivelHoje ? 'Ontem ficou sem estudo: 10 min hoje mantêm a regra'
+    : SS.nF ? `Continuar a sessão: passo ${SS.nF + 1} de ${SS.nT}` : `Estudar agora: ${NS.nome.toLowerCase()}, ${SS.Ses.total} min · sequência de ${diasTxt(R.seq)}`;
+  return `<a class="card cardlink zhoje" href="${SS.fim ? '#/aprendizado/mandarim' : '#/aprendizado/mandarim/estudar'}" aria-label="Mandarim: ${R.minHoje} de ${m.min} minutos hoje. ${esc(sub)}"><span class="badge-ic${ok ? ' p' : ''}">${ok ? I('check') : '<b class="zhan">中</b>'}</span><div class="grow"><div class="row-flex"><b class="grow">Mandarim</b><span class="small muted num">${R.minHoje}/${m.min} min</span></div>${bar((R.minHoje / m.min) * 100, ok ? 'var(--primary)' : 'var(--a-foc)')}<div class="small muted" style="margin-top:4px">${esc(sub)}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`;
 }
 // Prazo até o próximo marco de horas (100, 500, 1.000 h), no ritmo dos últimos 30 dias.
 const prazoTxt = (d) => (d < 60 ? `~${Math.max(1, Math.round(d / 7))} ${Math.round(d / 7) > 1 ? 'semanas' : 'semana'}` : d < 730 ? `~${Math.round(d / 30.4)} meses` : `~${n1(d / 365).replace(',0', '')} anos`);
@@ -2877,7 +2889,7 @@ function zhConselho(R) {
   if (!pior || pior[1] < 0.12) return 'A divisão está perto do alvo da fase. Siga assim.';
   const g = pior[0];
   return g === 'inp' ? 'Pouco input no foco: leia em voz alta as frases de exemplo junto com o áudio, ou uma história graduada. A escuta das brechas soma à parte.'
-    : g === 'voc' ? 'Pouco vocabulário: as palavras novas são o motor desta fase. 10 minutos de Anki antes de qualquer outra coisa.'
+    : g === 'voc' ? 'Pouco vocabulário: as palavras novas são o motor desta fase. 10 minutos de flashcards antes de qualquer outra coisa.'
     : g === 'fala' ? 'Pouca fala: 3 rajadas de 1 a 2 minutos narrando o dia já mudam isso. Ou 10 minutos com a IA.'
     : 'Pouca pronúncia: 5 minutos de pares de tons por dia nesta semana.';
 }
@@ -2885,7 +2897,7 @@ function zhConselho(R) {
 function zhCota(F, x, pesado) {
   const cota = F.cota;
   return `${cota ? `<div style="margin-top:12px"><div class="row-flex small"><span class="grow">Cota da fase: ${cota} novas por dia</span><b class="num">${x.nov} de ${cota}</b></div>${bar((x.nov / cota) * 100, x.nov > cota * 1.5 ? 'var(--danger)' : null)}</div>` : '<p class="small muted" style="margin-top:10px">Na semana de pronúncia ainda não há palavras novas: foco em tons e sons.</p>'}
-    ${pesado ? `<p class="znota">${I('info', 18)}<span><b>Anki pesado hoje.</b> Se passar de 35 a 40 min com frequência, pause as palavras novas por 3 a 5 dias e volte com metade da cota.</span></p>` : ''}
+    ${pesado ? `<p class="znota">${I('info', 18)}<span><b>Revisões pesadas hoje.</b> Se passar de 35 a 40 min com frequência, pause as palavras novas por 3 a 5 dias e volte com metade da cota.</span></p>` : ''}
     ${cota && x.nov > cota * 1.5 ? `<p class="znota">${I('info', 18)}<span>Acima da cota: as revisões de daqui a algumas semanas crescem junto (cerca de 10 por palavra nova).</span></p>` : ''}`;
 }
 function zhFeito(k, xp, motivo, desfeito) {
@@ -2909,12 +2921,285 @@ function zhCfgSheet() {
     <button class="btn block" style="margin-top:16px" data-act="zCfgSalvar">Salvar</button>`, 'zc');
 }
 
+// Caixas que abrem e fecham (details com data-k) continuam abertas quando a tela é desenhada de novo.
+const DET = new Set();
+document.addEventListener('toggle', (e) => { const d = e.target; if (d instanceof HTMLElement && d.tagName === 'DETAILS' && d.dataset.k) { if (d.open) DET.add(d.dataset.k); else DET.delete(d.dataset.k); } }, true);
+const detOpen = (k) => (DET.has(k) ? ' open' : '');
+
+// ---------- Sessão guiada: Estudar agora ----------
+// O plano monta os passos do dia (mandarim.js, sessao): o que fazer, os materiais e um cronômetro por passo. Ao concluir,
+// os minutos vão para o método do passo e o passo fica feito no dia (ses), igual nos aparelhos. O cronômetro é só deste
+// aparelho (S.zs) e conta pelo relógio: segue com o app fechado, para estudar no Anki ou no Podcasts e voltar para concluir.
+function zsEstado() {
+  const h = zhHoje();
+  if (!S.zs || S.zs.d !== h) S.zs = { d: h, tam: null, at: null, run: null, t0: 0, alvo: 0, acc: {}, pul: [], av: [] };
+  return S.zs;
+}
+const zsMs = (z, met) => (Number(z.acc[met]) || 0) + (z.run === met && z.t0 ? Math.max(0, Date.now() - z.t0) : 0);
+// Tamanho de hoje: o escolhido na sessão; senão o Mínimo no dia leve, senão a meta dos ajustes.
+function zsTam(R) { const z = S.zs; return z && z.d === zhHoje() && ['min', 'pad', 'turbo'].includes(z.tam) ? z.tam : ZH.diaLeve(zhHoje(), R.desde) ? 'min' : R.cfg.meta; }
+function zsSessao() {
+  const R = zhRes(), Ses = ZH.sessao(R, zsTam(R), zhHoje()), feitos = new Set(R.hoje.ses);
+  const base = Ses.passos.filter((p) => !p.extra), nF = base.filter((p) => feitos.has(p.met)).length;
+  return { R, Ses, feitos, nF, nT: base.length, fim: nF === base.length };
+}
+// O passo aberto: o que está rodando, o escolhido ou o primeiro que falta (os pulados depois; o "se sobrar tempo" no fim).
+function zsAtual(Ses, z, feitos) {
+  const tem = (m) => Ses.passos.some((p) => p.met === m);
+  if (z.run && tem(z.run)) return z.run;
+  if (z.at && tem(z.at)) return z.at;
+  const falta = Ses.passos.filter((p) => !feitos.has(p.met));
+  const prox = falta.find((p) => !p.extra && !z.pul.includes(p.met)) || falta.find((p) => !p.extra) || falta[0];
+  return prox ? prox.met : null;
+}
+function zsPara(z) { if (z.run) { z.acc[z.run] = zsMs(z, z.run); z.run = null; z.t0 = 0; } }
+const zsLink = (m) => `<a class="vlink" href="${esc(m.url || `https://www.youtube.com/results?search_query=${encodeURIComponent(m.yt)}`)}" target="_blank" rel="noopener noreferrer">${I(m.yt ? 'tv' : 'link', 18)}<span>${esc(m.n)}</span><span class="sr">, abre fora do Painel</span></a>`;
+const zsCampo = (id, k, rot, v) => `<label class="field"><span>${rot}</span><input class="input num" id="${id}" data-in="${k}" inputmode="numeric" value="${v || ''}" placeholder="0"></label>`;
+function zsCorpo(p, z, x, ok) {
+  const M = ZH.METODOS.find((m) => m.id === p.met);
+  const lista = `<ul class="zlist">${p.lista.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  const mat = p.mat.length ? `<div class="zsmat">${p.mat.map(zsLink).join('')}</div>` : '';
+  const CP = p.met === 'anki' || p.met === 'novos' ? cwPainel() : null;
+  const fc = (txt) => `<a class="btn line block" style="margin-top:12px" href="#/aprendizado/mandarim/flashcards">${I('refresh', 20)}${txt}</a>`;
+  const cont = p.met === 'anki' ? fc(CP.fila.length ? `Revisar ${CP.fila.length} ${CP.fila.length === 1 ? 'cartão' : 'cartões'} aqui no app` : 'Abrir os flashcards') + zsCampo('zh-rev', 'zhrev', 'Revisões de hoje (as do app já entram; do Anki, some aqui)', x.rev)
+    : p.met === 'novos' ? fc(`Aprender as palavras novas aqui no app (${CP.novasHoje} de ${CW.cota(zhRes().fase)} hoje)`) + zsCampo('zh-nov', 'zhnov', 'Palavras novas de hoje (as do app já entram)', x.nov)
+    : p.met === 'pron' ? `<a class="btn line block" style="margin-top:12px" href="#/aprendizado/mandarim/tons">${I('pulse', 20)}Treinar tons aqui no app</a>` : '';
+  if (ok) return `${lista}${cont}<p class="small muted" style="margin-top:10px">Feito: ${x.m[p.met] || 0} min de ${esc(M.nome.toLowerCase())} hoje. Para corrigir os minutos, use Registrar à mão no Mandarim.</p><button class="zslnk small" data-act="zDesfaz" data-arg="${p.met}">Marcar como não feito</button>`;
+  const seg = Math.floor(zsMs(z, p.met) / 1000), roda = z.run === p.met;
+  const bt = roda ? `<button class="btn ghost" data-act="zPausa">${I('pause', 20)}Pausar</button><button class="btn" data-act="zFim">${I('check', 20)}Concluir</button>`
+    : seg ? `<button class="btn ghost" data-act="zGo">${I('play', 20)}Continuar</button><button class="btn" data-act="zFim">${I('check', 20)}Concluir</button>`
+    : `<button class="btn" data-act="zGo">${I('play', 20)}Começar</button><button class="btn line" data-act="zJa">Já fiz · ${p.min} min</button>`;
+  return `${lista}${mat}${cont}<div class="ztimer"><span class="t num"${roda ? ' id="zsT"' : ''} role="timer" aria-label="Tempo neste passo">${fmtT(seg)}</span><span class="small muted">de ${p.min} min${roda ? '' : seg ? ', pausado' : ''}</span></div>
+    <div class="btnrow">${bt}</div>${p.extra ? '' : '<button class="zslnk small" data-act="zPula">Pular este passo por agora</button>'}`;
+}
+// Dia leve: o que fica fora do tempo de estudo (revisão da semana, gravação do mês, missão de cultura).
+function zsLeve(R) {
+  const mes = zhHoje().slice(0, 7), grav = ZH.feito(S.lastSets[ZH.K_GRAV + mes]).f, C = ZH.cultura(S.lastSets, zhHoje(), R.ini);
+  return `<section class="card" aria-labelledby="zs-leve"><h3 id="zs-leve">Fora do tempo de estudo</h3>
+    <div class="row zrow"><span class="badge-ic">${I('note', 20)}</span><div class="grow"><div class="ttl">Revisão da semana</div><div class="meta">O que funcionou, o que travou e uma coisa para mudar. Nesta semana: ${hTot(R.m7 + R.b7)}, brechas incluídas.</div></div></div>
+    <button class="row zrow" data-act="zGrav" aria-pressed="${grav}"><span class="badge-ic${grav ? ' p' : ''}">${I(grav ? 'check' : 'clock', 20)}</span><div class="grow"><div class="ttl">Gravação do mês</div><div class="meta">${grav ? 'Feita.' : '1 minuto falando sobre o seu dia. Vale 15 XP.'}</div></div></button>
+    <button class="row zrow" data-act="zCult" aria-pressed="${C.feita}"><span class="badge-ic${C.feita ? ' p' : ''}">${I(C.feita ? 'check' : 'map', 20)}</span><div class="grow"><div class="ttl">Missão da semana: ${esc(C.missao.tema)}</div><div class="meta">${esc(C.missao.txt)}</div></div></button></section>`;
+}
+function Estudar() {
+  const { R, Ses, feitos, nF, nT, fim } = zsSessao(), z = zsEstado(), x = R.hoje, at = zsAtual(Ses, z, feitos);
+  const N = ZH.NIVEIS.find((n) => n.id === Ses.tam), dow = dayAt(zhHoje()).getDay();
+  const nota = Ses.leve ? 'Dia leve: o Mínimo basta hoje.' : R.ontemFalhou && !R.nivelHoje ? 'Ontem ficou sem estudo: só o Mínimo de hoje já cumpre a regra de nunca falhar dois dias.' : dow === 6 && Ses.tam !== 'turbo' ? 'Sábado: bom dia para o Turbo, se der.' : '';
+  const passo = (p, i) => {
+    const ok = feitos.has(p.met), cur = p.met === at, M = ZH.METODOS.find((m) => m.id === p.met);
+    const ms = zsMs(z, p.met);
+    const meta = ok ? `Feito · ${x.m[p.met] || 0} min` : z.run === p.met ? 'Cronômetro rodando' : ms ? `Pausado em ${fmtT(Math.floor(ms / 1000))} de ${p.min} min` : `${p.extra ? 'Se sobrar tempo · ' : ''}${p.min} min · ${M.nome}`;
+    return `<li class="zpasso${ok ? ' ok' : ''}${cur ? ' cur' : ''}"><button class="row zrow" data-act="zAt" data-arg="${p.met}" aria-expanded="${cur}"><span class="badge-ic${ok ? ' p' : ''}"${ok ? '' : ` style="color:${ZH.GRUPOS[M.g].cor}"`}>${ok ? I('check', 20) : `<b class="num">${i + 1}</b>`}</span><div class="grow"><div class="ttl">${esc(p.nome)}</div><div class="meta">${meta}</div></div></button>${cur ? `<div class="zcorpo">${zsCorpo(p, z, x, ok)}</div>` : ''}</li>`;
+  };
+  const mais = Ses.tam === 'min' ? 'Quer mais? Troque para o Padrão: os passos feitos continuam valendo.' : Ses.tam === 'pad' ? 'Quer mais? O Turbo soma escuta extra aos passos de hoje.' : '';
+  const feito = fim ? `<div class="card soft"><div class="row-flex">${I('check')}<h3>Sessão de hoje feita</h3></div><p class="small" style="margin-top:6px">${R.minHoje} min de foco${R.nivelHoje ? `, dia ${R.nivelHoje.nome.toLowerCase()}` : ''}, sequência de ${diasTxt(R.seq)}.</p><p class="small muted" style="margin-top:6px">${mais} Na academia ou no caminho, a escuta nas brechas soma horas: registre no Mandarim.</p></div>` : '';
+  return {
+    title: 'Estudar agora', chrome: 'focus', // sem abas nem Registrar: só a sessão
+    html: `${backbar('aprendizado/mandarim', 'Mandarim')}${hdr('Estudar agora', `${N.nome} · ${Ses.total} min · Fase ${R.fase.n}: ${R.fase.nome}`)}
+      <div class="card"><div class="seg" role="group" aria-label="Tamanho da sessão de hoje">${ZH.NIVEIS.map((n) => `<button type="button" aria-pressed="${Ses.tam === n.id}" data-act="zTam" data-arg="${n.id}">${n.nome} · ${n.min}</button>`).join('')}</div>
+        ${nota ? `<p class="small muted" style="margin-top:10px">${nota}</p>` : ''}
+        <div style="margin-top:12px"><div class="row-flex small"><span class="grow b">${nF} de ${nT} passos</span><span class="muted num">${R.minHoje} de ${Ses.total} min de foco</span></div>${bar(Math.min(100, (R.minHoje / Ses.total) * 100), fim ? 'var(--primary)' : 'var(--a-foc)')}</div></div>
+      ${feito}
+      <section class="card" aria-labelledby="zs-passos"><h3 id="zs-passos" class="sr">Passos de hoje</h3><ol class="zses">${Ses.passos.map(passo).join('')}</ol></section>
+      ${Ses.leve ? zsLeve(R) : ''}
+      <p class="xs muted zsnota">O cronômetro conta pelo relógio: abra os flashcards, o treino de tons ou o Podcasts, estude e volte para concluir.</p>`,
+  };
+}
+function zsConclui(ja) {
+  const z = zsEstado(), { Ses, feitos } = zsSessao(), met = zsAtual(Ses, z, feitos), p = Ses.passos.find((q) => q.met === met);
+  if (!p || feitos.has(met)) return;
+  if (z.run === met) zsPara(z);
+  // Cronômetro esquecido rodando: no máximo 3 vezes o tempo do passo (o resto se ajusta à mão).
+  const min = ja ? p.min : Math.min(Math.max(1, Math.round((Number(z.acc[met]) || 0) / 60000)), p.min * 3);
+  const x = ZH.comMinutos(S.lastSets[ZH.K_DIA + zhHoje()], met, min);
+  x.ses = [...new Set([...x.ses, met])];
+  delete z.acc[met]; z.at = null; z.pul = z.pul.filter((k) => k !== met);
+  zhPutDia(x);
+  render(true);
+  toast(`${I('check', 18)} ${esc(p.nome)}: ${min} min`);
+}
+
+// ---------- Treino de tons ----------
+// Ouvir com a voz chinesa do aparelho (Web Speech) e escolher a resposta: um tom, pares de tons, aspiração.
+// Acertos do dia em '~zt:AAAA-MM-DD' { um: [feitos, certos], par: [..], asp: [..], t } (vai para a nuvem com o resto).
+let ZV = [];
+function zvCarrega() {
+  try {
+    const v = window.speechSynthesis ? window.speechSynthesis.getVoices() : [], cn = v.filter((x) => /^zh[-_]CN/i.test(x.lang));
+    ZV = cn.length ? cn : v.filter((x) => /^zh([-_](TW|Hans|SG))?$/i.test(x.lang)); // nada de cantonês (zh-HK)
+  } catch { ZV = []; }
+}
+if (window.speechSynthesis) { zvCarrega(); window.speechSynthesis.addEventListener?.('voiceschanged', zvCarrega); }
+let zvVez = 0;
+function falaZh(txt) {
+  const s = window.speechSynthesis, U = window.SpeechSynthesisUtterance;
+  if (!s || !U || !txt) return false;
+  try { s.cancel(); const u = new U(txt); u.lang = 'zh-CN'; if (ZV.length) u.voice = ZV[zvVez++ % ZV.length]; u.rate = 0.8; s.speak(u); return true; } catch { return false; }
+}
+const TR = { modo: 'um', itens: [], i: 0, resp: null, s1: null, s2: null, ok: 0, erros: [] };
+function trNova(modo) { Object.assign(TR, { modo, itens: TN.rodada(modo, 10), i: 0, resp: null, s1: null, s2: null, ok: 0, erros: [] }); }
+const K_TONS = '~zt:';
+function trGrava(modo, certo) {
+  const k = K_TONS + zhHoje(), v = S.lastSets[k] && typeof S.lastSets[k] === 'object' ? S.lastSets[k] : {}, o = { t: Date.now() };
+  for (const m of TN.MODOS.map((x) => x.id)) { const a = Array.isArray(v[m]) ? v[m] : [0, 0]; o[m] = [Math.max(0, Number(a[0]) || 0), Math.max(0, Number(a[1]) || 0)]; }
+  o[modo][0]++; if (certo) o[modo][1]++;
+  S.lastSets[k] = o; save();
+}
+// Acertos dos últimos 7 dias por modo: [feitos, certos].
+function trSemana() {
+  const out = { um: [0, 0], par: [0, 0], asp: [0, 0] };
+  for (let i = 0; i < 7; i++) { const v = S.lastSets[K_TONS + ZH.somaDias(zhHoje(), -i)]; if (!v || typeof v !== 'object') continue; for (const m of Object.keys(out)) if (Array.isArray(v[m])) { out[m][0] += Number(v[m][0]) || 0; out[m][1] += Number(v[m][1]) || 0; } }
+  return out;
+}
+const trPy = (it) => `<span lang="zh-Latn-pinyin">${esc(it.py)}</span>`;
+// Depois da resposta: a opção certa fica verde e a escolha errada fica vermelha (o texto escondido diz o mesmo ao leitor de tela).
+const trCls = (certa, errada) => (certa ? ' tnok' : errada ? ' tnno' : '');
+const trAria = (certa, errada) => (certa ? ' aria-description="certa"' : errada ? ' aria-description="sua resposta"' : '');
+function Tons() {
+  if (!TR.itens.length) trNova(TR.modo);
+  const fim = TR.i >= TR.itens.length, it = TR.itens[Math.min(TR.i, TR.itens.length - 1)], M = TN.MODOS.find((m) => m.id === TR.modo);
+  const seg = `<div class="seg" role="group" aria-label="Tipo de treino">${TN.MODOS.map((m) => `<button type="button" aria-pressed="${TR.modo === m.id}" data-act="tnModo" data-arg="${m.id}">${m.nome}</button>`).join('')}</div>`;
+  const semVoz = !window.speechSynthesis ? '<p class="znota">' + I('info', 18) + '<span>Este navegador não fala. Use o Safari no iPhone ou o Chrome/Edge no computador.</span></p>'
+    : !ZV.length ? `<p class="znota">${I('info', 18)}<span>Sem voz chinesa instalada? No iPhone: Ajustes, Acessibilidade, Conteúdo Falado, Vozes, Chinês (China). No Windows: Configurações, Hora e idioma, Fala.</span></p>` : '';
+  const W = trSemana(), pct = (a) => (a[0] ? `${Math.round((a[1] / a[0]) * 100)}% de ${a[0]}` : 'ainda nada');
+  const semana = `<section class="card" aria-labelledby="tn-sem"><h3 id="tn-sem">Últimos 7 dias</h3><table class="bp" style="margin-top:8px">${TN.MODOS.map((m) => `<tr><td>${m.nome}</td><td class="num">${pct(W[m.id])}</td></tr>`).join('')}</table>
+    <p class="xs muted" style="margin-top:8px">A voz é a do aparelho: boa para tons, mas não substitui os áudios nativos do plano. Até a 6ª semana, 5 a 10 min por dia.</p></section>`;
+  let corpo;
+  if (fim) {
+    corpo = `<section class="card" aria-labelledby="tn-fim"><h3 id="tn-fim">${TR.ok} de ${TR.itens.length} certos</h3>
+      ${TR.erros.length ? `<p class="small muted" style="margin-top:6px">Ouça de novo os que errou:</p>${TR.erros.map((e) => `<button class="row zrow" data-act="tnOuvir" data-arg="${esc(e.txt)}"><span class="badge-ic">${I('play', 20)}</span><div class="grow"><div class="ttl"><span lang="zh">${esc(e.h)}</span> · ${trPy(e)}</div><div class="meta">${esc(e.sig)}${TR.modo === 'par' ? ` · ${esc(e.certo.replace('-', ' + ').replace('5', 'neutro'))}` : ''}</div></div></button>`).join('')}` : '<p class="small" style="margin-top:6px">Nenhum erro. Na próxima, tente outro tipo de treino.</p>'}
+      <button class="btn block" style="margin-top:14px" data-act="tnDeNovo">Mais uma rodada</button></section>`;
+  } else {
+    const resp = TR.resp, ok = resp != null && TN.acertou(it, resp);
+    let opc;
+    if (TR.modo === 'par') {
+      const cc = String(it.certo).split('-').map(Number);
+      const b = (lado, t, sel) => {
+        const c = cc[lado === 'a' ? 0 : 1], certa = resp != null && (ok ? sel === t : t === c), errada = resp != null && !ok && sel === t && t !== c;
+        return `<button type="button"${certa || errada ? ` class="${trCls(certa, errada).trim()}"` : ''} aria-pressed="${sel === t}" data-act="tnResp" data-arg="${lado}:${t}"${resp != null ? ` disabled${trAria(certa, errada)}` : ''}>${t === 5 ? 'neutro' : `${t}º`}</button>`;
+      };
+      opc = `<p class="small b" style="margin-top:14px">1ª sílaba</p><div class="seg">${[1, 2, 3, 4].map((t) => b('a', t, TR.s1)).join('')}</div>
+        <p class="small b" style="margin-top:10px">2ª sílaba</p><div class="seg">${[1, 2, 3, 4, 5].map((t) => b('b', t, TR.s2)).join('')}</div>`;
+    } else if (TR.modo === 'asp') opc = `<div class="btnrow">${it.opc.map((o) => `<button class="btn ghost${resp != null ? trCls(o === it.certo, o === resp && !ok) : ''}" data-act="tnResp" data-arg="${esc(o)}"${resp != null ? ` disabled${trAria(o === it.certo, o === resp && !ok)}` : ''}><span lang="zh-Latn-pinyin">${esc(o)}</span></button>`).join('')}</div>`;
+    else opc = `<div class="tngrid">${[1, 2, 3, 4].map((t) => `<button class="btn ghost${resp != null ? trCls(String(t) === it.certo, String(t) === resp && !ok) : ''}" data-act="tnResp" data-arg="${t}"${resp != null ? ` disabled${trAria(String(t) === it.certo, String(t) === resp && !ok)}` : ''}><b>${t}º</b><small>${esc(TN.TOM_NOME[t].split(', ')[1])}</small></button>`).join('')}</div>`;
+    const certoTxt = TR.modo === 'par' ? it.certo.replace('-', ' + ').replace('5', 'neutro') : TR.modo === 'um' ? TN.TOM_NOME[it.certo] : '';
+    const fb = resp == null ? '' : `<div class="tnfb ${ok ? 'ok' : 'no'}" role="status"><b>${ok ? 'Certo!' : 'Não foi dessa vez.'}</b>
+      <div class="tnzh"><span lang="zh">${esc(it.h)}</span> ${trPy(it)}</div><div class="small">${esc(it.sig)}${certoTxt ? ` · ${esc(certoTxt)}` : ''}</div>${it.extra ? `<p class="small muted" style="margin-top:6px">${esc(it.extra)}</p>` : ''}
+      <div class="btnrow"><button class="btn ghost" data-act="tnOuvir" aria-label="Ouvir de novo">${I('play', 20)}Repetir</button><button class="btn" data-act="tnProx">${TR.i + 1 < TR.itens.length ? 'Próxima' : 'Ver resultado'}</button></div></div>`;
+    corpo = `<section class="card" aria-labelledby="tn-q"><div class="row-flex"><h3 id="tn-q">${esc(M.dica)}</h3><span class="chip right num">${TR.i + 1} de ${TR.itens.length}</span></div>
+      <button class="btn block tnouvir" data-act="tnOuvir">${I('play', 22)}Ouvir</button>${opc}${fb}</section>`;
+  }
+  return {
+    title: 'Treino de tons', chrome: 'focus',
+    html: `${backbar('aprendizado/mandarim/estudar', 'Estudar agora')}${hdr('Treino de tons', fim ? `Rodada de ${TR.itens.length} concluída` : `Rodada de ${TR.itens.length} · ${TR.ok} ${TR.ok === 1 ? 'certo' : 'certos'} até aqui`)}
+      <div class="card">${seg}${semVoz}</div>${corpo}${semana}`,
+  };
+}
+
+// ---------- Flashcards e palavras do plano ----------
+// As 500 palavras da fase 1 com repetição espaçada (cartoes.js). A rodada fica só na memória; cada resposta grava a
+// palavra ('~zw:') e soma no dia do Mandarim: rev para cada revisão, nov para cada palavra nova (o que o Anki pedia à mão).
+const FC = { fila: [], i: 0, virado: false, feitos: 0, certos: 0, modo: null };
+const cwPy = (py, cls = 'cwpy') => `<span class="${cls}" lang="zh-Latn-pinyin">${CW.silabas(py).map((w) => w.map((x) => `<span class="t${x.t}">${esc(x.s)}</span>`).join('')).join(' ')}</span>`;
+const cwPainel = () => CW.painel(S.lastSets, zhHoje());
+function cwFrase(p) {
+  const i = p.fz.indexOf(p.h), zh = i < 0 ? esc(p.fz) : `${esc(p.fz.slice(0, i))}<b>${esc(p.h)}</b>${esc(p.fz.slice(i + p.h.length))}`;
+  return `<div class="cwfrase"><button class="iconbtn filled" data-act="cwOuvir" data-arg="${esc(p.fz)}" aria-label="Ouvir a frase">${I('play', 18)}</button>
+    <div class="grow"><div class="cwfz" lang="zh">${zh}</div><div class="small muted" lang="zh-Latn-pinyin">${esc(p.fp)}</div><div class="small" style="margin-top:2px">${esc(p.ft)}</div></div></div>`;
+}
+function cwSalva(h, s) { S.lastSets[CW.K_W + h] = { ...s, t: Date.now() }; save(); }
+function cwConta(campo) { const x = zhDia(); x[campo] = (x[campo] || 0) + 1; S.lastSets[ZH.K_DIA + zhHoje()] = ZH.paraGuardar(x); save(); }
+function cwStatus(s) {
+  if (!s) return ['nova', ''];
+  if (s.k) return ['já conhecia', 'p'];
+  if (s.i === 0) return ['aprendendo', 'warn'];
+  const d = ZH.entre(zhHoje(), s.d);
+  return [d <= 0 ? 'revisar hoje' : d === 1 ? 'volta amanhã' : `volta em ${d} dias`, 'p'];
+}
+const cwEm = (n) => (n <= 1 ? 'amanhã' : `em ${n} dias`);
+function cwComeca(modo, n = 5) {
+  const P = cwPainel();
+  if (modo === 'rev') Object.assign(FC, { fila: P.fila.map((h) => ({ h, tipo: 'rev' })) });
+  else { const hs = P.proximas.slice(0, n); Object.assign(FC, { fila: [...hs.map((h) => ({ h, tipo: 'intro' })), ...hs.map((h) => ({ h, tipo: 'quiz' }))] }); }
+  Object.assign(FC, { i: 0, virado: false, feitos: 0, certos: 0, modo });
+}
+// Quantas novas ainda cabem hoje (em blocos de 5).
+function cwLivres(P, R) { return Math.max(0, Math.min(CW.cota(R.fase) - P.novasHoje, P.proximas.length)); }
+function cwInicio(P, R) {
+  const livres = cwLivres(P, R), nRev = P.fila.length, c = CW.cota(R.fase);
+  const semana = R.fase.n === 0 && R.desde < 4 ? `<p class="znota">${I('info', 18)}<span>Semana de pronúncia: as palavras começam no 5º dia do plano. Pode adiantar, se quiser.</span></p>` : '';
+  const bRev = nRev ? `<button class="btn block" data-act="cwRev">${I('refresh', 20)}Revisar ${nRev} ${nRev === 1 ? 'cartão' : 'cartões'}</button>` : '';
+  const bNov = livres ? `<button class="btn block${nRev ? ' line' : ''}" style="margin-top:10px" data-act="cwNovas" data-arg="${Math.min(5, livres)}">${I('sparkle', 20)}Aprender ${Math.min(5, livres)} palavras novas</button>`
+    : P.proximas.length ? `<p class="small muted" style="margin-top:12px">Cota de hoje feita: ${c} palavras novas. Mais hoje vira mais revisão amanhã.</p><button class="zslnk small" data-act="cwNovas" data-arg="5">Aprender mais 5 mesmo assim</button>`
+      : '<p class="small" style="margin-top:12px">Você já viu as 500 palavras da fase 1.</p>';
+  return `<section class="card" aria-labelledby="cw-hoje"><h3 id="cw-hoje">Hoje</h3>
+      <table class="bp" style="margin:8px 0 14px"><tr><td>Para revisar</td><td class="num">${nRev}</td></tr><tr><td>Palavras novas</td><td class="num">${P.novasHoje} de ${c}</td></tr><tr><td>Revisões amanhã</td><td class="num">${P.amanha}</td></tr></table>
+      ${semana}${bRev}${bNov}${!nRev && !livres ? '<p class="small muted" style="margin-top:10px">Nada vencido agora. Volte amanhã: revisar no dia certo é o que fixa.</p>' : ''}</section>
+    <section class="card" aria-labelledby="cw-pal"><div class="row-flex"><h3 id="cw-pal" class="grow">Palavras do plano</h3><span class="chip num">${P.sabidas} de ${P.total}</span></div>
+      ${bar((P.sabidas / P.total) * 100, 'var(--a-foc)')}<p class="small muted" style="margin-top:8px">Lição ${P.licao} de ${CW.LICOES}. Leia cada cartão em voz alta antes de virar; a voz que fala é a do aparelho.</p>
+      <a class="btn line block" style="margin-top:12px" href="#/aprendizado/mandarim/palavras">${I('book', 20)}Ver as ${P.total} palavras</a></section>`;
+}
+function cwFim(P, R) {
+  const livres = cwLivres(P, R), pct = FC.feitos ? Math.round((FC.certos / FC.feitos) * 100) : 0;
+  return `<section class="card soft" aria-labelledby="cw-fim"><div class="row-flex">${I('check')}<h3 id="cw-fim">${FC.modo === 'rev' ? 'Revisão feita' : 'Palavras novas feitas'}</h3></div>
+      <p class="small" style="margin-top:6px">${FC.feitos} ${FC.feitos === 1 ? 'resposta' : 'respostas'}, ${pct}% certas.</p>
+      ${P.fila.length ? `<button class="btn block" style="margin-top:12px" data-act="cwRev">${I('refresh', 20)}Revisar ${P.fila.length} ${P.fila.length === 1 ? 'cartão' : 'cartões'}</button>` : ''}
+      ${livres ? `<button class="btn block${P.fila.length ? ' line' : ''}" style="margin-top:10px" data-act="cwNovas" data-arg="${Math.min(5, livres)}">${I('sparkle', 20)}Aprender mais ${Math.min(5, livres)}</button>` : ''}
+      <a class="btn line block" style="margin-top:10px" href="#/aprendizado/mandarim/estudar">Voltar à sessão</a>
+      <button class="zslnk small" data-act="cwSair">Ver o resumo dos flashcards</button></section>`;
+}
+function cwCartao(it, P) {
+  const p = CW.PAL.get(it.h), s = CW.estado(S.lastSets, it.h), sem = FC.fila.filter((x) => x.tipo !== 'intro');
+  const pos = `<span class="chip right num">${FC.fila.slice(0, FC.i + 1).filter((x) => x.tipo !== 'intro').length} de ${sem.length}</span>`;
+  if (it.tipo === 'intro') {
+    const nI = FC.fila.filter((x) => x.tipo === 'intro').length, k = FC.fila.slice(0, FC.i + 1).filter((x) => x.tipo === 'intro').length;
+    return `<section class="card cwcard" aria-labelledby="cw-q"><div class="row-flex"><h3 id="cw-q">Palavra nova</h3><span class="chip right num">${k} de ${nI}</span></div>
+      <div class="cwzh" lang="zh">${esc(p.h)}</div><div class="cwback">${cwPy(p.py)}<div class="cwpt">${esc(p.pt)}</div></div>
+      <button class="btn ghost block" data-act="cwOuvir" data-arg="${esc(p.h)}">${I('play', 20)}Ouvir</button>${cwFrase(p)}
+      <label class="field" style="margin:12px 0 0"><span>Sua imagem mental (opcional): forma, som e tom numa cena</span><textarea class="input" id="cw-m" rows="2" maxlength="200" placeholder="A cena que você imaginou">${esc(s?.m || '')}</textarea></label>
+      <div class="btnrow"><button class="btn line" data-act="cwIntro" data-arg="ja">Já conhecia</button><button class="btn" data-act="cwIntro">Próxima</button></div></section>`;
+  }
+  const frente = `<div class="cwzh" lang="zh">${esc(p.h)}</div>`;
+  if (!FC.virado) return `<section class="card cwcard" aria-labelledby="cw-q"><div class="row-flex"><h3 id="cw-q">${it.tipo === 'quiz' ? 'Lembra desta?' : 'O que é, e como se lê?'}</h3>${pos}</div>${frente}
+      <p class="small muted" style="text-align:center">Diga em voz alta o som e o significado, depois vire.</p>
+      <button class="btn block" style="margin-top:14px" data-act="cwVira">Mostrar resposta</button></section>`;
+  const ok1 = CW.proxIntervalo(s || CW.nova(zhHoje()));
+  return `<section class="card cwcard" aria-labelledby="cw-q"><div class="row-flex"><h3 id="cw-q">${it.tipo === 'quiz' ? 'Lembra desta?' : 'O que é, e como se lê?'}</h3>${pos}</div>${frente}
+      <div class="cwback">${cwPy(p.py)}<div class="cwpt">${esc(p.pt)}</div>${s?.m ? `<p class="small muted" style="margin-top:6px">Sua imagem: ${esc(s.m)}</p>` : ''}</div>
+      <button class="btn ghost block" data-act="cwOuvir" data-arg="${esc(p.h)}">${I('play', 20)}Ouvir de novo</button>${cwFrase(p)}
+      <div class="btnrow cwresp"><button class="btn line cwerr" data-act="cwResp" data-arg="0"><span>Errei</span><small>volta hoje</small></button><button class="btn" data-act="cwResp" data-arg="1"><span>Acertei</span><small>${cwEm(ok1)}</small></button></div></section>`;
+}
+function Flashcards() {
+  const P = cwPainel(), R = zhRes(), it = FC.fila[FC.i];
+  const rodando = FC.modo && it, fim = FC.modo && !it;
+  const sub = rodando ? (FC.modo === 'rev' ? 'Revisão' : 'Palavras novas') + ` · ${FC.feitos} ${FC.feitos === 1 ? 'resposta' : 'respostas'}` : `${P.fila.length} para revisar · ${P.novasHoje} de ${CW.cota(R.fase)} novas hoje`;
+  const semVoz = (rodando || fim) && window.speechSynthesis && !ZV.length ? `<p class="znota">${I('info', 18)}<span>Sem voz chinesa instalada, o áudio não sai. No iPhone: Ajustes, Acessibilidade, Conteúdo Falado, Vozes, Chinês (China).</span></p>` : '';
+  return {
+    title: 'Flashcards', chrome: 'focus',
+    html: `${backbar('aprendizado/mandarim/estudar', 'Estudar agora')}${hdr('Flashcards', sub)}${semVoz}
+      ${rodando ? cwCartao(it, P) : fim ? cwFim(P, R) : cwInicio(P, R)}`,
+  };
+}
+function Palavras() {
+  const P = cwPainel(), aberta = P.licao;
+  const lic = [];
+  for (let l = 1; l <= CW.LICOES; l++) {
+    const ps = CW.LISTA.slice((l - 1) * CW.POR_LICAO, l * CW.POR_LICAO), st = ps.map((p) => CW.estado(S.lastSets, p.h));
+    const sab = st.filter((s) => s && s.i > 0).length;
+    lic.push(`<details class="card cwlic" data-k="cwl${l}"${l === aberta || DET.has(`cwl${l}`) ? ' open' : ''}><summary><span class="grow b">Lição ${l}</span><span class="small muted" lang="zh">${esc(ps.slice(0, 4).map((p) => p.h).join(' '))}…</span><span class="chip num">${sab}/${ps.length}</span></summary>
+      ${ps.map((p, i) => { const [t, c] = cwStatus(st[i]); return `<button class="row zrow cwrow" data-act="cwOuvir" data-arg="${esc(p.h)}"><span class="cwzhs" lang="zh">${esc(p.h)}</span><div class="grow"><div class="row-flex"><span class="ttl">${cwPy(p.py, 'cwpys')}</span><span class="chip right${c ? ` ${c}` : ''}">${t}</span></div><div class="meta">${esc(p.pt)}</div></div></button>`; }).join('')}</details>`);
+  }
+  return {
+    title: 'Palavras do plano', chrome: 'focus',
+    html: `${backbar('aprendizado/mandarim/flashcards', 'Flashcards')}${hdr('Palavras do plano', `Fase 1 · ${P.sabidas} de ${P.total} aprendidas · toque para ouvir`)}${lic.join('')}`,
+  };
+}
+
 const ROUTES = {
   onboarding: Onboarding, hoje: Hoje, saude: Saude, 'saude/treino': Treino, 'saude/treino-editar': EditarTreino, 'saude/exercicios': Exercicios, 'saude/campanha': Campanha, 'saude/dieta': Dieta, 'saude/refeicao': Refeicao, 'saude/exames': Exames,
   'saude/treinos': Treinos, 'saude/medidas': Medidas, 'saude/dieta-plano': DietaPlano, 'saude/dieta-modelos': DietaModelos, 'saude/dieta-ref': DietaRef, 'saude/dieta-alimentos': DietaAlimentos,
   dinheiro: Dinheiro, 'dinheiro/contas': Contas, 'dinheiro/cartoes': Cartoes, 'dinheiro/patrimonio': Patrimonio, 'dinheiro/importar': Importar, 'dinheiro/sincronizar': Sincronizar,
   'dinheiro/lancamentos': Lancamentos, 'dinheiro/categorias': PlanoContas,
-  agenda: Agenda, ficha: Ficha, ajustes: Ajustes, aprendizado: Aprendizado, 'aprendizado/mandarim': Mandarim,
+  agenda: Agenda, ficha: Ficha, ajustes: Ajustes, aprendizado: Aprendizado, 'aprendizado/mandarim': Mandarim, 'aprendizado/mandarim/estudar': Estudar, 'aprendizado/mandarim/tons': Tons, 'aprendizado/mandarim/flashcards': Flashcards, 'aprendizado/mandarim/palavras': Palavras,
 };
 const TAB_OF = (r) => (r.startsWith('saude') ? 'saude' : r.startsWith('aprendizado') ? 'aprendizado' : r.startsWith('dinheiro') ? 'dinheiro' : r === 'agenda' ? 'agenda' : ['ficha', 'ajustes'].includes(r) ? 'ficha' : 'hoje');
 // Navegação lateral no computador.
@@ -2923,7 +3208,7 @@ const NAV = [
   ['Saúde', [['saude', 'Resumo', 'heart'], ['saude/treinos', 'Treino', 'dumbbell'], ['saude/exercicios', 'Exercícios', 'search'], ['saude/campanha', 'Plano de treino', 'target'], ['saude/dieta', 'Dieta de hoje', 'utensils'], ['saude/dieta-plano', 'Plano alimentar', 'note'], ['saude/dieta-alimentos', 'Alimentos', 'search'], ['saude/medidas', 'Medidas', 'scale'], ['saude/exames', 'Exames', 'flask']]],
   ['Dinheiro', [['dinheiro', 'Visão geral', 'wallet'], ['dinheiro/contas', 'Contas a pagar', 'receipt'], ['dinheiro/cartoes', 'Cartões e faturas', 'card'], ['dinheiro/patrimonio', 'Patrimônio', 'pie'], ['dinheiro/lancamentos', 'Lançamentos', 'file'], ['dinheiro/categorias', 'Plano de contas', 'tag'], ['dinheiro/sincronizar', 'Sincronizar', 'link']]],
   ['Assessor', [['agenda', 'Agenda e tarefas', 'calendar']]],
-  ['Aprendizado', [['aprendizado', 'Seus estudos', 'book'], ['aprendizado/mandarim', 'Mandarim', 'globe']]],
+  ['Aprendizado', [['aprendizado', 'Seus estudos', 'book'], ['aprendizado/mandarim', 'Mandarim', 'globe'], ['aprendizado/mandarim/estudar', 'Estudar agora', 'play'], ['aprendizado/mandarim/flashcards', 'Flashcards', 'refresh']]],
   ['Personagem', [['ficha', 'Ficha do personagem', 'shield'], ['ajustes', 'Integrações e ajustes', 'sliders']]],
 ];
 
@@ -3329,6 +3614,73 @@ const A = {
   zGrav: () => zhFeito(ZH.K_GRAV + zhHoje().slice(0, 7), 15, 'Gravação do mês', 'Gravação desmarcada'),
   zCult: () => zhFeito(ZH.cultura(S.lastSets, zhHoje()).k, 10, 'Missão de cultura', 'Missão desmarcada'),
   zCfg: () => zhCfgSheet(),
+  // Sessão guiada
+  zTam: (arg) => { if (!['min', 'pad', 'turbo'].includes(arg)) return; const z = zsEstado(); z.tam = arg; z.at = z.run || null; save(); render(true, `[data-act="zTam"][data-arg="${arg}"]`); },
+  zAt: (met) => { const z = zsEstado(); if (z.run && z.run !== met) zsPara(z); z.at = met; save(); render(true, `[data-act="zAt"][data-arg="${met}"]`); },
+  zGo: () => {
+    const z = zsEstado(), { Ses, feitos } = zsSessao(), met = zsAtual(Ses, z, feitos), p = Ses.passos.find((q) => q.met === met);
+    if (!p) return;
+    if (z.run && z.run !== met) zsPara(z);
+    if (z.run !== met) { z.run = met; z.t0 = Date.now(); z.alvo = p.min; }
+    z.at = met; unlockAudio(); save(); render(true, '[data-act="zPausa"]');
+  },
+  zPausa: () => { zsPara(zsEstado()); save(); render(true, '[data-act="zGo"]'); },
+  zFim: () => zsConclui(false),
+  zJa: () => zsConclui(true),
+  // Pular: abre o próximo que falta depois deste (dando a volta); o pulado volta quando os outros acabarem.
+  zPula: () => {
+    const z = zsEstado(), { Ses, feitos } = zsSessao(), met = zsAtual(Ses, z, feitos), i = Ses.passos.findIndex((p) => p.met === met);
+    if (i < 0) return;
+    if (z.run === met) zsPara(z);
+    if (!z.pul.includes(met)) z.pul.push(met);
+    const prox = [...Ses.passos.slice(i + 1), ...Ses.passos.slice(0, i)].find((p) => !p.extra && !feitos.has(p.met) && !z.pul.includes(p.met));
+    z.at = prox ? prox.met : null; save(); render(true);
+  },
+  // Treino de tons
+  tnModo: (arg) => { if (!TN.MODOS.some((m) => m.id === arg)) return; trNova(arg); render(true, `[data-act="tnModo"][data-arg="${arg}"]`); },
+  tnOuvir: (arg) => { const it = TR.itens[TR.i]; falaZh(arg || (it && it.txt)); },
+  tnResp: (arg) => {
+    const it = TR.itens[TR.i]; if (!it || TR.resp != null) return;
+    let r = String(arg);
+    if (TR.modo === 'par') {
+      const [lado, t] = r.split(':'), n = Number(t);
+      if (lado === 'a') TR.s1 = n; else TR.s2 = n;
+      if (TR.s1 == null || TR.s2 == null) { render(true, `[data-act="tnResp"][data-arg="${r}"]`); return; }
+      r = `${TR.s1}-${TR.s2}`;
+    }
+    TR.resp = r; const certo = TN.acertou(it, r);
+    if (certo) TR.ok++; else TR.erros.push(it);
+    trGrava(TR.modo, certo); falaZh(it.txt);
+    render(true, '[data-act="tnProx"]');
+  },
+  tnProx: () => { TR.i++; TR.resp = null; TR.s1 = TR.s2 = null; render(true, TR.i < TR.itens.length ? '[data-act="tnOuvir"]' : '[data-act="tnDeNovo"]'); const it = TR.itens[TR.i]; if (it) falaZh(it.txt); },
+  tnDeNovo: () => { trNova(TR.modo); render(true, '[data-act="tnOuvir"]'); falaZh(TR.itens[0].txt); },
+  cwOuvir: (arg) => { falaZh(arg); },
+  cwRev: () => { cwComeca('rev'); render(true, '[data-act="cwVira"]'); },
+  cwNovas: (arg) => { cwComeca('nova', Math.max(1, Math.min(10, Number(arg) || 5))); render(true, '[data-act="cwIntro"]:not([data-arg])'); const it = FC.fila[0]; if (it) falaZh(it.h); },
+  cwSair: () => { FC.modo = null; FC.fila = []; render(true); },
+  cwVira: () => { const it = FC.fila[FC.i]; if (!it || FC.virado) return; FC.virado = true; render(true, '[data-act="cwResp"][data-arg="1"]'); falaZh(it.h); },
+  cwIntro: (arg) => {
+    const it = FC.fila[FC.i]; if (!it || it.tipo !== 'intro') return;
+    const ja = arg === 'ja', m = (document.getElementById('cw-m')?.value || '').trim().slice(0, 200), hoje = zhHoje();
+    if (!CW.estado(S.lastSets, it.h)) { cwSalva(it.h, { ...CW.nova(hoje, ja), ...(m ? { m } : {}) }); cwConta('nov'); }
+    else if (m) cwSalva(it.h, { ...CW.estado(S.lastSets, it.h), m });
+    if (ja) FC.fila = FC.fila.filter((x, i) => i <= FC.i || x.h !== it.h);
+    FC.i++; FC.virado = false;
+    const nx = FC.fila[FC.i];
+    render(true, nx ? (nx.tipo === 'intro' ? '[data-act="cwIntro"]:not([data-arg])' : '[data-act="cwVira"]') : 'h1');
+    if (nx && nx.tipo === 'intro') falaZh(nx.h);
+  },
+  cwResp: (arg) => {
+    const it = FC.fila[FC.i]; if (!it || !FC.virado) return;
+    const certo = arg === '1', hoje = zhHoje(), s0 = CW.estado(S.lastSets, it.h) || CW.nova(hoje);
+    cwSalva(it.h, CW.responde(s0, certo, hoje));
+    if (s0.i > 0) cwConta('rev');
+    FC.feitos++; if (certo) FC.certos++; else FC.fila.push({ h: it.h, tipo: 'quiz' });
+    FC.i++; FC.virado = false;
+    render(true, FC.fila[FC.i] ? '[data-act="cwVira"]' : 'h1');
+  },
+  zDesfaz: (met) => { const x = zhDia(); x.ses = x.ses.filter((k) => k !== met); S.lastSets[ZH.K_DIA + zhHoje()] = ZH.paraGuardar(x); save(); render(true); toast('Passo desmarcado. Os minutos ficam.'); },
   zMeta: (id, t) => { t.closest('.seg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === t))); },
   zCfgSalvar: () => {
     const ini = document.getElementById('zc-ini')?.value, base = parseInt(document.getElementById('zc-base')?.value || '0', 10);
@@ -4112,6 +4464,12 @@ document.addEventListener('change', (e) => {
   if (el.dataset.in === 'excat') { if (el.value) sheetRoot.querySelectorAll('[aria-labelledby="ex-cat"] [role="radio"]').forEach((b) => { b.setAttribute('aria-checked', 'false'); }); }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'inbox') { e.preventDefault(); A.addInbox(); } });
+// Flashcards no computador: espaço vira o cartão; 1 = Errei, 2 = Acertei.
+document.addEventListener('keydown', (e) => {
+  if (current() !== 'aprendizado/mandarim/flashcards' || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, textarea, select, .sheet')) return;
+  const it = FC.fila[FC.i]; if (!FC.modo || !it || it.tipo === 'intro') return;
+  if (!FC.virado && e.key === ' ') { e.preventDefault(); A.cwVira(); } else if (FC.virado && (e.key === '1' || e.key === '2')) { e.preventDefault(); A.cwResp(e.key === '2' ? '1' : '0'); }
+});
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'db-q') { e.preventDefault(); if (!DB.list.length || AL.ehCodigo(DB.q.trim())) A.dbOff(); else e.target.blur(); }
   if (e.key === 'Enter' && e.target.id === 'dm-alvo') { e.preventDefault(); e.target.blur(); }
@@ -4184,10 +4542,10 @@ window.addEventListener('resize', fitRestbar);
 
 
 // ---------- Render ----------
-const VERSION = '0.13.0';
+const VERSION = '0.15.0';
 function current() { const h = location.hash.replace(/^#\/?/, ''); return ROUTES[h] ? h : 'hoje'; }
 const TOP = ['hoje', 'saude', 'dinheiro', 'aprendizado', 'agenda', 'ficha'];
-const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
+const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', 'aprendizado/mandarim/estudar': 'Estudar agora', 'aprendizado/mandarim/tons': 'Treino de tons', 'aprendizado/mandarim/flashcards': 'Flashcards', 'aprendizado/mandarim/palavras': 'Palavras do plano', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
 let lastRoute = null, curTab = 'hoje', shownIdx = null;
 function render(keep, focusSel) {
   aplicarDieta(); aplicarB3();
@@ -4274,6 +4632,12 @@ setInterval(() => {
   const rt = document.getElementById('restT');
   if (rt && S.rest) { const s = Math.ceil((S.rest.end - Date.now()) / 1000); if (s <= 0) { S.rest = null; save(); if (navigator.vibrate) navigator.vibrate(200); beep(); toast(`${I('timer', 18)} Descanso acabou. Próxima série.`); swapPart('.restbar'); } else rt.textContent = fmtT(s); }
   const wt = document.getElementById('wT'); if (wt && S.wStart) wt.textContent = fmtT(Math.floor((Date.now() - S.wStart) / 1000));
+  // Sessão do Mandarim: o tempo do passo e um aviso (bipe) quando chega no tempo planejado, uma vez por passo.
+  const zt = document.getElementById('zsT'), z = S.zs;
+  if (zt && z && z.run) {
+    const s = Math.floor(zsMs(z, z.run) / 1000); zt.textContent = fmtT(s);
+    if (z.alvo && s >= z.alvo * 60 && !z.av.includes(z.run)) { z.av.push(z.run); save(); if (navigator.vibrate) navigator.vibrate(200); beep(); toast(`${I('timer', 18)} Tempo do passo. Conclua quando terminar.`); }
+  }
   // Contagem até poder pedir outro código (o Supabase recusa antes de 60 s).
   const rs = document.getElementById('sb-resend');
   if (rs && !LG.busy) { const w = resendWait(), off = !navigator.onLine, t = w ? `Mandar outro em ${Math.ceil(w / 1000)} s` : 'Mandar outro'; rs.disabled = !!w || off; if (rs.textContent !== t) rs.textContent = t; }
@@ -4296,7 +4660,7 @@ let audio = null, wake = null;
 function unlockAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); } catch { audio = null; } }
 function beep() { if (!audio) return; try { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.18); } catch { /* sem áudio */ } }
 async function keepAwake() {
-  const want = current() === 'saude/treino' && (S.wStart || S.rest) && document.visibilityState === 'visible';
+  const want = ((current() === 'saude/treino' && (S.wStart || S.rest)) || (current() === 'aprendizado/mandarim/estudar' && S.zs && S.zs.run)) && document.visibilityState === 'visible';
   try { if (want && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } else if (!want && wake) { await wake.release(); wake = null; } } catch { wake = null; }
 }
 document.addEventListener('visibilitychange', async () => {
