@@ -3022,18 +3022,37 @@ function zsConclui(ja) {
 // Ouvir com a voz chinesa do aparelho (Web Speech) e escolher a resposta: um tom, pares de tons, aspiração.
 // Acertos do dia em '~zt:AAAA-MM-DD' { um: [feitos, certos], par: [..], asp: [..], t } (vai para a nuvem com o resto).
 let ZV = [];
+const ZV_RUIM = new Set(); // vozes que deram erro neste aparelho: saem do rodízio
 function zvCarrega() {
   try {
-    const v = window.speechSynthesis ? window.speechSynthesis.getVoices() : [], cn = v.filter((x) => /^zh[-_]CN/i.test(x.lang));
+    const v = window.speechSynthesis ? window.speechSynthesis.getVoices().filter((x) => !ZV_RUIM.has(x.voiceURI || x.name)) : [], cn = v.filter((x) => /^zh[-_]CN/i.test(x.lang));
     ZV = cn.length ? cn : v.filter((x) => /^zh([-_](TW|Hans|SG))?$/i.test(x.lang)); // nada de cantonês (zh-HK)
   } catch { ZV = []; }
 }
 if (window.speechSynthesis) { zvCarrega(); window.speechSynthesis.addEventListener?.('voiceschanged', zvCarrega); }
-let zvVez = 0;
-function falaZh(txt) {
+// iPhone e iPad (o iPad se apresenta como Mac): lá o modo silencioso deixa a voz do navegador muda, mesmo com volume.
+const ehIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let zvVez = 0, zhU = null;
+// Fala em chinês com a voz do aparelho. No Safari, falar logo depois de cancelar às vezes some com a fala nova:
+// só cancela o que ainda toca, e aí espera um instante. A fala fica em zhU (sem referência, o navegador pode
+// descartá-la antes de tocar) e resume() solta a voz se o iPhone a deixou pausada ao sair do app. Uma voz da
+// lista que dá erro sai do rodízio e a mesma fala vai de novo com a voz padrão do aparelho.
+function falaZh(txt, padrao) {
   const s = window.speechSynthesis, U = window.SpeechSynthesisUtterance;
   if (!s || !U || !txt) return false;
-  try { s.cancel(); const u = new U(txt); u.lang = 'zh-CN'; if (ZV.length) u.voice = ZV[zvVez++ % ZV.length]; u.rate = 0.8; s.speak(u); return true; } catch { return false; }
+  try {
+    if (!ZV.length) zvCarrega();
+    const u = new U(txt), v = !padrao && ZV.length ? ZV[zvVez++ % ZV.length] : null;
+    u.lang = 'zh-CN'; u.rate = 0.8; if (v) u.voice = v;
+    u.onerror = (e) => {
+      if (zhU !== u || !v || ['interrupted', 'canceled'].includes(e && e.error)) return;
+      ZV_RUIM.add(v.voiceURI || v.name); ZV = ZV.filter((x) => x !== v); falaZh(txt, true);
+    };
+    zhU = u;
+    const vai = () => { if (zhU !== u) return; s.resume?.(); s.speak(u); };
+    if (s.speaking || s.pending) { s.cancel(); setTimeout(vai, 80); } else vai();
+    return true;
+  } catch { return false; }
 }
 const TR = { modo: 'um', itens: [], i: 0, resp: null, s1: null, s2: null, ok: 0, erros: [] };
 function trNova(modo) { Object.assign(TR, { modo, itens: TN.rodada(modo, 10), i: 0, resp: null, s1: null, s2: null, ok: 0, erros: [] }); }
@@ -3056,10 +3075,12 @@ const trCls = (certa, errada) => (certa ? ' tnok' : errada ? ' tnno' : '');
 const trAria = (certa, errada) => (certa ? ' aria-description="certa"' : errada ? ' aria-description="sua resposta"' : '');
 function Tons() {
   if (!TR.itens.length) trNova(TR.modo);
+  if (!ZV.length) zvCarrega(); // no iPhone a lista de vozes pode chegar depois, sem aviso
   const fim = TR.i >= TR.itens.length, it = TR.itens[Math.min(TR.i, TR.itens.length - 1)], M = TN.MODOS.find((m) => m.id === TR.modo);
   const seg = `<div class="seg" role="group" aria-label="Tipo de treino">${TN.MODOS.map((m) => `<button type="button" aria-pressed="${TR.modo === m.id}" data-act="tnModo" data-arg="${m.id}">${m.nome}</button>`).join('')}</div>`;
   const semVoz = !window.speechSynthesis ? '<p class="znota">' + I('info', 18) + '<span>Este navegador não fala. Use o Safari no iPhone ou o Chrome/Edge no computador.</span></p>'
-    : !ZV.length ? `<p class="znota">${I('info', 18)}<span>Sem voz chinesa instalada? No iPhone: Ajustes, Acessibilidade, Conteúdo Falado, Vozes, Chinês (China). No Windows: Configurações, Hora e idioma, Fala.</span></p>` : '';
+    : !ZV.length ? `<p class="znota">${I('info', 18)}<span>Sem voz chinesa instalada? No iPhone: Ajustes, Acessibilidade, Conteúdo Falado, Vozes, Chinês (China). No Windows: Configurações, Hora e idioma, Fala.</span></p>`
+    : ehIOS() ? `<p class="znota">${I('info', 18)}<span>Sem som? Tire o iPhone do modo silencioso: nele a voz do navegador costuma ficar muda, mesmo com o volume alto.</span></p>` : '';
   const W = trSemana(), pct = (a) => (a[0] ? `${Math.round((a[1] / a[0]) * 100)}% de ${a[0]}` : 'ainda nada');
   const semana = `<section class="card" aria-labelledby="tn-sem"><h3 id="tn-sem">Últimos 7 dias</h3><table class="bp" style="margin-top:8px">${TN.MODOS.map((m) => `<tr><td>${m.nome}</td><td class="num">${pct(W[m.id])}</td></tr>`).join('')}</table>
     <p class="xs muted" style="margin-top:8px">A voz é a do aparelho: boa para tons, mas não substitui os áudios nativos do plano. Até a 6ª semana, 5 a 10 min por dia.</p></section>`;
@@ -3135,7 +3156,7 @@ function cwInicio(P, R) {
       <table class="bp" style="margin:8px 0 14px"><tr><td>Para revisar</td><td class="num">${nRev}</td></tr><tr><td>Palavras novas</td><td class="num">${P.novasHoje} de ${c}</td></tr><tr><td>Revisões amanhã</td><td class="num">${P.amanha}</td></tr></table>
       ${semana}${bRev}${bNov}${!nRev && !livres ? '<p class="small muted" style="margin-top:10px">Nada vencido agora. Volte amanhã: revisar no dia certo é o que fixa.</p>' : ''}</section>
     <section class="card" aria-labelledby="cw-pal"><div class="row-flex"><h3 id="cw-pal" class="grow">Palavras do plano</h3><span class="chip num">${P.sabidas} de ${P.total}</span></div>
-      ${bar((P.sabidas / P.total) * 100, 'var(--a-foc)')}<p class="small muted" style="margin-top:8px">Lição ${P.licao} de ${CW.LICOES}. Leia cada cartão em voz alta antes de virar; a voz que fala é a do aparelho.</p>
+      ${bar((P.sabidas / P.total) * 100, 'var(--a-foc)')}<p class="small muted" style="margin-top:8px">Lição ${P.licao} de ${CW.LICOES}. Leia cada cartão em voz alta antes de virar; a voz que fala é a do aparelho.${ehIOS() ? ' Sem som? Tire o iPhone do modo silencioso.' : ''}</p>
       <a class="btn line block" style="margin-top:12px" href="#/aprendizado/mandarim/palavras">${I('book', 20)}Ver as ${P.total} palavras</a></section>`;
 }
 function cwFim(P, R) {
@@ -4542,7 +4563,7 @@ window.addEventListener('resize', fitRestbar);
 
 
 // ---------- Render ----------
-const VERSION = '0.15.0';
+const VERSION = '0.15.1';
 function current() { const h = location.hash.replace(/^#\/?/, ''); return ROUTES[h] ? h : 'hoje'; }
 const TOP = ['hoje', 'saude', 'dinheiro', 'aprendizado', 'agenda', 'ficha'];
 const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', 'aprendizado/mandarim/estudar': 'Estudar agora', 'aprendizado/mandarim/tons': 'Treino de tons', 'aprendizado/mandarim/flashcards': 'Flashcards', 'aprendizado/mandarim/palavras': 'Palavras do plano', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
