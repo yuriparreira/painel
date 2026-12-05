@@ -10,6 +10,7 @@ import * as DT from './dieta.js';
 import * as PG from './pagar.js';
 import * as B3M from './b3.js';
 import * as ZH from './mandarim.js';
+import * as TN from './tons.js';
 // Dentro de uma moldura de outro site (clickjacking), o Painel não abre: o GitHub Pages não deixa mandar o cabeçalho que bloqueia isso.
 let emMoldura = true; try { emMoldura = window.top !== window.self; } catch { /* moldura de outro site */ }
 if (emMoldura) { document.body.textContent = 'O Painel só abre na própria página.'; throw new Error('Painel em moldura'); }
@@ -2955,7 +2956,8 @@ function zsCorpo(p, z, x, ok) {
   const M = ZH.METODOS.find((m) => m.id === p.met);
   const lista = `<ul class="zlist">${p.lista.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
   const mat = p.mat.length ? `<div class="zsmat">${p.mat.map(zsLink).join('')}</div>` : '';
-  const cont = p.met === 'anki' ? zsCampo('zh-rev', 'zhrev', 'Revisões feitas (da tela do Anki)', x.rev) : p.met === 'novos' ? zsCampo('zh-nov', 'zhnov', 'Palavras novas de hoje', x.nov) : '';
+  const cont = p.met === 'anki' ? zsCampo('zh-rev', 'zhrev', 'Revisões feitas (da tela do Anki)', x.rev) : p.met === 'novos' ? zsCampo('zh-nov', 'zhnov', 'Palavras novas de hoje', x.nov)
+    : p.met === 'pron' ? `<a class="btn line block" style="margin-top:12px" href="#/aprendizado/mandarim/tons">${I('pulse', 20)}Treinar tons aqui no app</a>` : '';
   if (ok) return `${lista}${cont}<p class="small muted" style="margin-top:10px">Feito: ${x.m[p.met] || 0} min de ${esc(M.nome.toLowerCase())} hoje. Para corrigir os minutos, use Registrar à mão no Mandarim.</p><button class="zslnk small" data-act="zDesfaz" data-arg="${p.met}">Marcar como não feito</button>`;
   const seg = Math.floor(zsMs(z, p.met) / 1000), roda = z.run === p.met;
   const bt = roda ? `<button class="btn ghost" data-act="zPausa">${I('pause', 20)}Pausar</button><button class="btn" data-act="zFim">${I('check', 20)}Concluir</button>`
@@ -3010,12 +3012,89 @@ function zsConclui(ja) {
   toast(`${I('check', 18)} ${esc(p.nome)}: ${min} min`);
 }
 
+// ---------- Treino de tons ----------
+// Ouvir com a voz chinesa do aparelho (Web Speech) e escolher a resposta: um tom, pares de tons, aspiração.
+// Acertos do dia em '~zt:AAAA-MM-DD' { um: [feitos, certos], par: [..], asp: [..], t } (vai para a nuvem com o resto).
+let ZV = [];
+function zvCarrega() {
+  try {
+    const v = window.speechSynthesis ? window.speechSynthesis.getVoices() : [], cn = v.filter((x) => /^zh[-_]CN/i.test(x.lang));
+    ZV = cn.length ? cn : v.filter((x) => /^zh([-_](TW|Hans|SG))?$/i.test(x.lang)); // nada de cantonês (zh-HK)
+  } catch { ZV = []; }
+}
+if (window.speechSynthesis) { zvCarrega(); window.speechSynthesis.addEventListener?.('voiceschanged', zvCarrega); }
+let zvVez = 0;
+function falaZh(txt) {
+  const s = window.speechSynthesis, U = window.SpeechSynthesisUtterance;
+  if (!s || !U || !txt) return false;
+  try { s.cancel(); const u = new U(txt); u.lang = 'zh-CN'; if (ZV.length) u.voice = ZV[zvVez++ % ZV.length]; u.rate = 0.8; s.speak(u); return true; } catch { return false; }
+}
+const TR = { modo: 'um', itens: [], i: 0, resp: null, s1: null, s2: null, ok: 0, erros: [] };
+function trNova(modo) { Object.assign(TR, { modo, itens: TN.rodada(modo, 10), i: 0, resp: null, s1: null, s2: null, ok: 0, erros: [] }); }
+const K_TONS = '~zt:';
+function trGrava(modo, certo) {
+  const k = K_TONS + zhHoje(), v = S.lastSets[k] && typeof S.lastSets[k] === 'object' ? S.lastSets[k] : {}, o = { t: Date.now() };
+  for (const m of TN.MODOS.map((x) => x.id)) { const a = Array.isArray(v[m]) ? v[m] : [0, 0]; o[m] = [Math.max(0, Number(a[0]) || 0), Math.max(0, Number(a[1]) || 0)]; }
+  o[modo][0]++; if (certo) o[modo][1]++;
+  S.lastSets[k] = o; save();
+}
+// Acertos dos últimos 7 dias por modo: [feitos, certos].
+function trSemana() {
+  const out = { um: [0, 0], par: [0, 0], asp: [0, 0] };
+  for (let i = 0; i < 7; i++) { const v = S.lastSets[K_TONS + ZH.somaDias(zhHoje(), -i)]; if (!v || typeof v !== 'object') continue; for (const m of Object.keys(out)) if (Array.isArray(v[m])) { out[m][0] += Number(v[m][0]) || 0; out[m][1] += Number(v[m][1]) || 0; } }
+  return out;
+}
+const trPy = (it) => `<span lang="zh-Latn-pinyin">${esc(it.py)}</span>`;
+// Depois da resposta: a opção certa fica verde e a escolha errada fica vermelha (o texto escondido diz o mesmo ao leitor de tela).
+const trCls = (certa, errada) => (certa ? ' tnok' : errada ? ' tnno' : '');
+const trAria = (certa, errada) => (certa ? ' aria-description="certa"' : errada ? ' aria-description="sua resposta"' : '');
+function Tons() {
+  if (!TR.itens.length) trNova(TR.modo);
+  const fim = TR.i >= TR.itens.length, it = TR.itens[Math.min(TR.i, TR.itens.length - 1)], M = TN.MODOS.find((m) => m.id === TR.modo);
+  const seg = `<div class="seg" role="group" aria-label="Tipo de treino">${TN.MODOS.map((m) => `<button type="button" aria-pressed="${TR.modo === m.id}" data-act="tnModo" data-arg="${m.id}">${m.nome}</button>`).join('')}</div>`;
+  const semVoz = !window.speechSynthesis ? '<p class="znota">' + I('info', 18) + '<span>Este navegador não fala. Use o Safari no iPhone ou o Chrome/Edge no computador.</span></p>'
+    : !ZV.length ? `<p class="znota">${I('info', 18)}<span>Sem voz chinesa instalada? No iPhone: Ajustes, Acessibilidade, Conteúdo Falado, Vozes, Chinês (China). No Windows: Configurações, Hora e idioma, Fala.</span></p>` : '';
+  const W = trSemana(), pct = (a) => (a[0] ? `${Math.round((a[1] / a[0]) * 100)}% de ${a[0]}` : 'ainda nada');
+  const semana = `<section class="card" aria-labelledby="tn-sem"><h3 id="tn-sem">Últimos 7 dias</h3><table class="bp" style="margin-top:8px">${TN.MODOS.map((m) => `<tr><td>${m.nome}</td><td class="num">${pct(W[m.id])}</td></tr>`).join('')}</table>
+    <p class="xs muted" style="margin-top:8px">A voz é a do aparelho: boa para tons, mas não substitui os áudios nativos do plano. Até a 6ª semana, 5 a 10 min por dia.</p></section>`;
+  let corpo;
+  if (fim) {
+    corpo = `<section class="card" aria-labelledby="tn-fim"><h3 id="tn-fim">${TR.ok} de ${TR.itens.length} certos</h3>
+      ${TR.erros.length ? `<p class="small muted" style="margin-top:6px">Ouça de novo os que errou:</p>${TR.erros.map((e) => `<button class="row zrow" data-act="tnOuvir" data-arg="${esc(e.txt)}"><span class="badge-ic">${I('play', 20)}</span><div class="grow"><div class="ttl"><span lang="zh">${esc(e.h)}</span> · ${trPy(e)}</div><div class="meta">${esc(e.sig)}${TR.modo === 'par' ? ` · ${esc(e.certo.replace('-', ' + ').replace('5', 'neutro'))}` : ''}</div></div></button>`).join('')}` : '<p class="small" style="margin-top:6px">Nenhum erro. Na próxima, tente outro tipo de treino.</p>'}
+      <button class="btn block" style="margin-top:14px" data-act="tnDeNovo">Mais uma rodada</button></section>`;
+  } else {
+    const resp = TR.resp, ok = resp != null && TN.acertou(it, resp);
+    let opc;
+    if (TR.modo === 'par') {
+      const cc = String(it.certo).split('-').map(Number);
+      const b = (lado, t, sel) => {
+        const c = cc[lado === 'a' ? 0 : 1], certa = resp != null && (ok ? sel === t : t === c), errada = resp != null && !ok && sel === t && t !== c;
+        return `<button type="button"${certa || errada ? ` class="${trCls(certa, errada).trim()}"` : ''} aria-pressed="${sel === t}" data-act="tnResp" data-arg="${lado}:${t}"${resp != null ? ` disabled${trAria(certa, errada)}` : ''}>${t === 5 ? 'neutro' : `${t}º`}</button>`;
+      };
+      opc = `<p class="small b" style="margin-top:14px">1ª sílaba</p><div class="seg">${[1, 2, 3, 4].map((t) => b('a', t, TR.s1)).join('')}</div>
+        <p class="small b" style="margin-top:10px">2ª sílaba</p><div class="seg">${[1, 2, 3, 4, 5].map((t) => b('b', t, TR.s2)).join('')}</div>`;
+    } else if (TR.modo === 'asp') opc = `<div class="btnrow">${it.opc.map((o) => `<button class="btn ghost${resp != null ? trCls(o === it.certo, o === resp && !ok) : ''}" data-act="tnResp" data-arg="${esc(o)}"${resp != null ? ` disabled${trAria(o === it.certo, o === resp && !ok)}` : ''}><span lang="zh-Latn-pinyin">${esc(o)}</span></button>`).join('')}</div>`;
+    else opc = `<div class="tngrid">${[1, 2, 3, 4].map((t) => `<button class="btn ghost${resp != null ? trCls(String(t) === it.certo, String(t) === resp && !ok) : ''}" data-act="tnResp" data-arg="${t}"${resp != null ? ` disabled${trAria(String(t) === it.certo, String(t) === resp && !ok)}` : ''}><b>${t}º</b><small>${esc(TN.TOM_NOME[t].split(', ')[1])}</small></button>`).join('')}</div>`;
+    const certoTxt = TR.modo === 'par' ? it.certo.replace('-', ' + ').replace('5', 'neutro') : TR.modo === 'um' ? TN.TOM_NOME[it.certo] : '';
+    const fb = resp == null ? '' : `<div class="tnfb ${ok ? 'ok' : 'no'}" role="status"><b>${ok ? 'Certo!' : 'Não foi dessa vez.'}</b>
+      <div class="tnzh"><span lang="zh">${esc(it.h)}</span> ${trPy(it)}</div><div class="small">${esc(it.sig)}${certoTxt ? ` · ${esc(certoTxt)}` : ''}</div>${it.extra ? `<p class="small muted" style="margin-top:6px">${esc(it.extra)}</p>` : ''}
+      <div class="btnrow"><button class="btn ghost" data-act="tnOuvir" aria-label="Ouvir de novo">${I('play', 20)}Repetir</button><button class="btn" data-act="tnProx">${TR.i + 1 < TR.itens.length ? 'Próxima' : 'Ver resultado'}</button></div></div>`;
+    corpo = `<section class="card" aria-labelledby="tn-q"><div class="row-flex"><h3 id="tn-q">${esc(M.dica)}</h3><span class="chip right num">${TR.i + 1} de ${TR.itens.length}</span></div>
+      <button class="btn block tnouvir" data-act="tnOuvir">${I('play', 22)}Ouvir</button>${opc}${fb}</section>`;
+  }
+  return {
+    title: 'Treino de tons', chrome: 'focus',
+    html: `${backbar('aprendizado/mandarim/estudar', 'Estudar agora')}${hdr('Treino de tons', fim ? `Rodada de ${TR.itens.length} concluída` : `Rodada de ${TR.itens.length} · ${TR.ok} ${TR.ok === 1 ? 'certo' : 'certos'} até aqui`)}
+      <div class="card">${seg}${semVoz}</div>${corpo}${semana}`,
+  };
+}
+
 const ROUTES = {
   onboarding: Onboarding, hoje: Hoje, saude: Saude, 'saude/treino': Treino, 'saude/treino-editar': EditarTreino, 'saude/exercicios': Exercicios, 'saude/campanha': Campanha, 'saude/dieta': Dieta, 'saude/refeicao': Refeicao, 'saude/exames': Exames,
   'saude/treinos': Treinos, 'saude/medidas': Medidas, 'saude/dieta-plano': DietaPlano, 'saude/dieta-modelos': DietaModelos, 'saude/dieta-ref': DietaRef, 'saude/dieta-alimentos': DietaAlimentos,
   dinheiro: Dinheiro, 'dinheiro/contas': Contas, 'dinheiro/cartoes': Cartoes, 'dinheiro/patrimonio': Patrimonio, 'dinheiro/importar': Importar, 'dinheiro/sincronizar': Sincronizar,
   'dinheiro/lancamentos': Lancamentos, 'dinheiro/categorias': PlanoContas,
-  agenda: Agenda, ficha: Ficha, ajustes: Ajustes, aprendizado: Aprendizado, 'aprendizado/mandarim': Mandarim, 'aprendizado/mandarim/estudar': Estudar,
+  agenda: Agenda, ficha: Ficha, ajustes: Ajustes, aprendizado: Aprendizado, 'aprendizado/mandarim': Mandarim, 'aprendizado/mandarim/estudar': Estudar, 'aprendizado/mandarim/tons': Tons,
 };
 const TAB_OF = (r) => (r.startsWith('saude') ? 'saude' : r.startsWith('aprendizado') ? 'aprendizado' : r.startsWith('dinheiro') ? 'dinheiro' : r === 'agenda' ? 'agenda' : ['ficha', 'ajustes'].includes(r) ? 'ficha' : 'hoje');
 // Navegação lateral no computador.
@@ -3452,6 +3531,25 @@ const A = {
     const prox = [...Ses.passos.slice(i + 1), ...Ses.passos.slice(0, i)].find((p) => !p.extra && !feitos.has(p.met) && !z.pul.includes(p.met));
     z.at = prox ? prox.met : null; save(); render(true);
   },
+  // Treino de tons
+  tnModo: (arg) => { if (!TN.MODOS.some((m) => m.id === arg)) return; trNova(arg); render(true, `[data-act="tnModo"][data-arg="${arg}"]`); },
+  tnOuvir: (arg) => { const it = TR.itens[TR.i]; falaZh(arg || (it && it.txt)); },
+  tnResp: (arg) => {
+    const it = TR.itens[TR.i]; if (!it || TR.resp != null) return;
+    let r = String(arg);
+    if (TR.modo === 'par') {
+      const [lado, t] = r.split(':'), n = Number(t);
+      if (lado === 'a') TR.s1 = n; else TR.s2 = n;
+      if (TR.s1 == null || TR.s2 == null) { render(true, `[data-act="tnResp"][data-arg="${r}"]`); return; }
+      r = `${TR.s1}-${TR.s2}`;
+    }
+    TR.resp = r; const certo = TN.acertou(it, r);
+    if (certo) TR.ok++; else TR.erros.push(it);
+    trGrava(TR.modo, certo); falaZh(it.txt);
+    render(true, '[data-act="tnProx"]');
+  },
+  tnProx: () => { TR.i++; TR.resp = null; TR.s1 = TR.s2 = null; render(true, TR.i < TR.itens.length ? '[data-act="tnOuvir"]' : '[data-act="tnDeNovo"]'); const it = TR.itens[TR.i]; if (it) falaZh(it.txt); },
+  tnDeNovo: () => { trNova(TR.modo); render(true, '[data-act="tnOuvir"]'); falaZh(TR.itens[0].txt); },
   zDesfaz: (met) => { const x = zhDia(); x.ses = x.ses.filter((k) => k !== met); S.lastSets[ZH.K_DIA + zhHoje()] = ZH.paraGuardar(x); save(); render(true); toast('Passo desmarcado. Os minutos ficam.'); },
   zMeta: (id, t) => { t.closest('.seg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === t))); },
   zCfgSalvar: () => {
@@ -4311,7 +4409,7 @@ window.addEventListener('resize', fitRestbar);
 const VERSION = '0.14.0';
 function current() { const h = location.hash.replace(/^#\/?/, ''); return ROUTES[h] ? h : 'hoje'; }
 const TOP = ['hoje', 'saude', 'dinheiro', 'aprendizado', 'agenda', 'ficha'];
-const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', 'aprendizado/mandarim/estudar': 'Estudar agora', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
+const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', 'aprendizado/mandarim/estudar': 'Estudar agora', 'aprendizado/mandarim/tons': 'Treino de tons', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
 let lastRoute = null, curTab = 'hoje', shownIdx = null;
 function render(keep, focusSel) {
   aplicarDieta(); aplicarB3();
