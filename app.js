@@ -2810,9 +2810,21 @@ function Mandarim() {
     <li>Fala em rajadas: 3 a 5 vezes por dia, 1 a 2 minutos narrando o que está fazendo.</li></ul></div>`;
   return {
     title: 'Mandarim',
-    html: `${hdr('Mandarim 中文', `Fase ${F.n} · ${F.nome} · dia ${R.desde + 1}`, `<button class="iconbtn" data-act="zCfg" aria-label="Ajustes do mandarim">${I('sliders')}</button>`)}
+    html: `${backbar('aprendizado', 'Aprendizado')}${hdr('Mandarim 中文', `Fase ${F.n} · ${F.nome} · dia ${R.desde + 1}`, `<button class="iconbtn" data-act="zCfg" aria-label="Ajustes do mandarim">${I('sliders')}</button>`)}
       ${cfgOk ? '' : `<div class="card soft"><p class="small"><b>Primeira vez?</b> Diga quando começou e quantas palavras já sabe, para a fase e as barras ficarem certas.</p><button class="btn sm line" style="margin-top:10px" data-act="zCfg">Ajustar</button></div>`}
       ${hoje}${anki}${prog}${cons}${met}${fase}${marcos}${dicas}`,
+  };
+}
+// Aprendizado: um cartão por tema de estudo. Hoje só o Mandarim; um tema novo entra em TEMAS com a sua tela.
+const TEMAS = [
+  { id: 'mandarim', nome: 'Mandarim', sub: '中文', resumo: () => { const R = zhRes(), m = R.meta, okM = R.minHoje >= m.min; return { hoje: `${R.minHoje}/${m.min} min hoje`, v: (R.minHoje / m.min) * 100, ok: okM, linhas: [`Fase ${R.fase.n} · ${R.fase.nome}`, `${fmtInt(R.pal)} palavras · ${n1(R.totMin / 60).replace(',0', '')} h`, `Sequência de ${diasTxt(R.seq)}`] }; } },
+];
+function Aprendizado() {
+  return {
+    title: 'Aprendizado',
+    html: `${hdr('Aprendizado', 'Um pouco todo dia, um tema por vez')}
+      ${TEMAS.map((t) => { const r = t.resumo(); return `<a class="card cardlink ztema" href="#/aprendizado/${t.id}"><span class="badge-ic${r.ok ? ' p' : ''}">${r.ok ? I('check') : `<b class="zhan">${esc(t.sub.slice(0, 1))}</b>`}</span><div class="grow"><div class="row-flex"><b class="grow">${esc(t.nome)} <span class="muted">${esc(t.sub)}</span></b><span class="small muted num">${r.hoje}</span></div>${bar(r.v, r.ok ? 'var(--primary)' : 'var(--a-foc)')}<div class="small muted" style="margin-top:6px">${r.linhas.map(esc).join(' · ')}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`; }).join('')}
+      <div class="card soft"><p class="small"><b>Prioridade: mandarim.</b> A aba foi feita para receber outros temas depois (outro idioma, um curso, leitura), cada um com as suas barras e a mesma regra de nunca falhar dois dias seguidos.</p></div>`,
   };
 }
 // Os métodos que a fase usa ficam à vista; os outros, em "Outros métodos".
@@ -2822,7 +2834,7 @@ const METODOS_FASE = (F) => ZH.METODOS.filter((m) => FASE_MET[F.n].includes(m.id
 function zhHojeCard() {
   const R = zhRes(), m = R.meta, ok = R.minHoje >= m.min;
   const sub = R.ontemFalhou && !R.nivelHoje ? 'Ontem ficou sem estudo: 10 min hoje mantêm a regra' : `Fase ${R.fase.n} · ${R.fase.nome} · sequência de ${diasTxt(R.seq)}`;
-  return `<a class="card cardlink zhoje" href="#/mandarim" aria-label="Mandarim: ${R.minHoje} de ${m.min} minutos hoje. ${esc(sub)}"><span class="badge-ic${ok ? ' p' : ''}">${ok ? I('check') : '<b class="zhan">中</b>'}</span><div class="grow"><div class="row-flex"><b class="grow">Mandarim</b><span class="small muted num">${R.minHoje}/${m.min} min</span></div>${bar((R.minHoje / m.min) * 100, ok ? 'var(--primary)' : 'var(--a-foc)')}<div class="small muted" style="margin-top:4px">${esc(sub)}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`;
+  return `<a class="card cardlink zhoje" href="#/aprendizado/mandarim" aria-label="Mandarim: ${R.minHoje} de ${m.min} minutos hoje. ${esc(sub)}"><span class="badge-ic${ok ? ' p' : ''}">${ok ? I('check') : '<b class="zhan">中</b>'}</span><div class="grow"><div class="row-flex"><b class="grow">Mandarim</b><span class="small muted num">${R.minHoje}/${m.min} min</span></div>${bar((R.minHoje / m.min) * 100, ok ? 'var(--primary)' : 'var(--a-foc)')}<div class="small muted" style="margin-top:4px">${esc(sub)}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`;
 }
 const zhLinha = (l, v, p, c) => `<div style="margin-top:12px"><div class="row-flex small"><span class="grow b">${l}</span><span class="muted num">${v}</span></div>${bar(p, c)}</div>`;
 function zhConselho(R) {
@@ -2861,16 +2873,16 @@ const ROUTES = {
   'saude/treinos': Treinos, 'saude/medidas': Medidas, 'saude/dieta-plano': DietaPlano, 'saude/dieta-modelos': DietaModelos, 'saude/dieta-ref': DietaRef, 'saude/dieta-alimentos': DietaAlimentos,
   dinheiro: Dinheiro, 'dinheiro/contas': Contas, 'dinheiro/cartoes': Cartoes, 'dinheiro/patrimonio': Patrimonio, 'dinheiro/importar': Importar, 'dinheiro/sincronizar': Sincronizar,
   'dinheiro/lancamentos': Lancamentos, 'dinheiro/categorias': PlanoContas,
-  agenda: Agenda, ficha: Ficha, ajustes: Ajustes, mandarim: Mandarim,
+  agenda: Agenda, ficha: Ficha, ajustes: Ajustes, aprendizado: Aprendizado, 'aprendizado/mandarim': Mandarim,
 };
-const TAB_OF = (r) => (r.startsWith('saude') ? 'saude' : r.startsWith('dinheiro') ? 'dinheiro' : r === 'agenda' ? 'agenda' : ['ficha', 'ajustes'].includes(r) ? 'ficha' : 'hoje');
+const TAB_OF = (r) => (r.startsWith('saude') ? 'saude' : r.startsWith('aprendizado') ? 'aprendizado' : r.startsWith('dinheiro') ? 'dinheiro' : r === 'agenda' ? 'agenda' : ['ficha', 'ajustes'].includes(r) ? 'ficha' : 'hoje');
 // Navegação lateral no computador.
 const NAV = [
   ['Hoje', [['hoje', 'Hoje', 'sun']]],
   ['Saúde', [['saude', 'Resumo', 'heart'], ['saude/treinos', 'Treino', 'dumbbell'], ['saude/exercicios', 'Exercícios', 'search'], ['saude/campanha', 'Plano de treino', 'target'], ['saude/dieta', 'Dieta de hoje', 'utensils'], ['saude/dieta-plano', 'Plano alimentar', 'note'], ['saude/dieta-alimentos', 'Alimentos', 'search'], ['saude/medidas', 'Medidas', 'scale'], ['saude/exames', 'Exames', 'flask']]],
   ['Dinheiro', [['dinheiro', 'Visão geral', 'wallet'], ['dinheiro/contas', 'Contas a pagar', 'receipt'], ['dinheiro/cartoes', 'Cartões e faturas', 'card'], ['dinheiro/patrimonio', 'Patrimônio', 'pie'], ['dinheiro/lancamentos', 'Lançamentos', 'file'], ['dinheiro/categorias', 'Plano de contas', 'tag'], ['dinheiro/sincronizar', 'Sincronizar', 'link']]],
   ['Assessor', [['agenda', 'Agenda e tarefas', 'calendar']]],
-  ['Estudos', [['mandarim', 'Mandarim', 'book']]],
+  ['Aprendizado', [['aprendizado', 'Seus estudos', 'book'], ['aprendizado/mandarim', 'Mandarim', 'globe']]],
   ['Personagem', [['ficha', 'Ficha do personagem', 'shield'], ['ajustes', 'Integrações e ajustes', 'sliders']]],
 ];
 
@@ -3170,7 +3182,7 @@ function examSheet(n) {
     <p class="xs muted" style="margin-top:10px">Referência do laboratório de cada data. Não é diagnóstico.</p>`, 'exs');
 }
 function quickAdd() {
-  const items = [['openCheckin', 'Check-in', 'scale'], ['nav:saude/treino', 'Treino', 'dumbbell'], ['nav:saude/dieta', 'Refeição', 'utensils'], ['expense', 'Gasto', 'wallet'], ['task', 'Tarefa ou nota', 'note'], ['nav:dinheiro/contas', 'Contas', 'receipt'], ['nav:mandarim', 'Mandarim', 'book']];
+  const items = [['openCheckin', 'Check-in', 'scale'], ['nav:saude/treino', 'Treino', 'dumbbell'], ['nav:saude/dieta', 'Refeição', 'utensils'], ['expense', 'Gasto', 'wallet'], ['task', 'Tarefa ou nota', 'note'], ['nav:dinheiro/contas', 'Contas', 'receipt'], ['nav:aprendizado/mandarim', 'Mandarim', 'book']];
   openSheet('Registrar', `<div class="qa">${items.map(([a, l, ic]) => `<button data-act="qa" data-arg="${a}">${I(ic)}<span>${l}</span></button>`).join('')}</div>`, 'qa');
 }
 const radios = (label, id, opts, sel, labels = {}, icons = {}) => `<div class="field"><span id="${id}">${label}</span><div class="picks" role="radiogroup" aria-labelledby="${id}">${opts.map((c) => `<button type="button" class="pick${icons[c] ? ' wic' : ''}" role="radio" aria-checked="${c === sel}" tabindex="${c === sel ? 0 : -1}" data-act="radio" data-arg="${esc(c)}" data-val="${esc(c)}">${icons[c] ? I(icons[c], 18) : ''}${esc(labels[c] || c)}</button>`).join('')}</div></div>`;
@@ -4034,8 +4046,8 @@ window.addEventListener('resize', fitRestbar);
 // ---------- Render ----------
 const VERSION = '0.12.0';
 function current() { const h = location.hash.replace(/^#\/?/, ''); return ROUTES[h] ? h : 'hoje'; }
-const TOP = ['hoje', 'saude', 'dinheiro', 'agenda', 'ficha'];
-const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', mandarim: 'Mandarim', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
+const TOP = ['hoje', 'saude', 'dinheiro', 'aprendizado', 'agenda', 'ficha'];
+const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
 let lastRoute = null, curTab = 'hoje', shownIdx = null;
 function render(keep, focusSel) {
   aplicarDieta(); aplicarB3();

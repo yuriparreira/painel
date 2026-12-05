@@ -291,9 +291,9 @@ button.kpi .chev { position: absolute; right: 10px; top: 12px; color: var(--mute
 .restbar .btn.go { background: var(--primary); color: var(--on-primary); }
 
 /* ---------- Tab bar, botão Registrar, folhas, avisos ---------- */
-.tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--tab-h) + var(--safe-b)); padding-bottom: var(--safe-b); padding-left: var(--safe-l); padding-right: var(--safe-r); display: grid; grid-template-columns: repeat(5, 1fr); background: color-mix(in srgb, var(--surface) 94%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid var(--line); z-index: 20; }
+.tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--tab-h) + var(--safe-b)); padding-bottom: var(--safe-b); padding-left: var(--safe-l); padding-right: var(--safe-r); display: grid; grid-template-columns: repeat(6, 1fr); background: color-mix(in srgb, var(--surface) 94%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid var(--line); z-index: 20; }
 .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 650; color: var(--muted); text-decoration: none; min-height: 48px; }
-.tab .pill { width: 56px; height: 30px; border-radius: 999px; display: grid; place-items: center; transition: background .15s; }
+.tab .pill { width: min(56px, calc(100% - 8px)); height: 30px; border-radius: 999px; display: grid; place-items: center; transition: background .15s; }
 .tab[aria-current="page"] { color: var(--primary); }
 .tab[aria-current="page"] .pill { background: var(--primary-soft); }
 .fab { position: absolute; right: calc(16px + var(--safe-r)); bottom: calc(var(--tab-h) + var(--safe-b) + 14px); min-height: 56px; padding: 0 20px 0 16px; border-radius: 18px; background: var(--primary); color: var(--on-primary); border: 0; font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 8px; box-shadow: var(--shadow); z-index: 21; }
