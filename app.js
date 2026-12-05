@@ -136,6 +136,7 @@ function defaults() {
     draftExpense: '', inboxDraft: '', missaoRef: null, corpoKey: null, corpoMin: 0, combByMeals: false, expenses: [], mealXp: {}, inboxXp: 0, prToday: false,
     best1rm: {}, lastSets: {}, brasaAt: null, hist: {}, dias: {}, semXp: {}, conq: {}, qxp: {},
     paidAmt: {}, paidAt: {}, txUsados: [], good: {}, bossSeed: 0, bossMonth: null, bossWon: null, bossWonDay: null,
+    zs: null, // sessão guiada do Mandarim: cronômetro e passo aberto, só neste aparelho
   };
 }
 const dayAt = (isoStr) => new Date(isoStr + 'T12:00');
@@ -244,6 +245,7 @@ function sane(stored) {
   if (out.edAlvo && !['A', 'B', 'C'].includes(out.edAlvo) && !isP(out.edAlvo)) out.edAlvo = null;
   if (out.rest && !(out.rest.end > 0)) out.rest = null;
   if (out.refEd != null && typeof out.refEd !== 'string') out.refEd = null;
+  if (out.zs && (typeof out.zs !== 'object' || !isoOk(out.zs.d) || !out.zs.acc || typeof out.zs.acc !== 'object' || !Array.isArray(out.zs.pul) || !Array.isArray(out.zs.av))) out.zs = null;
   out.inbox = out.inbox.filter((x) => x && typeof x.t === 'string');
   out.expenses = out.expenses.filter((x) => x && Number.isFinite(x.v));
   return out;
@@ -2767,11 +2769,16 @@ function Mandarim() {
   const mes = zhHoje().slice(0, 7), grav = ZH.feito(S.lastSets[ZH.K_GRAV + mes]).f;
   // Hoje
   const nvChip = R.nivelHoje ? `<span class="chip p right">${I('check')} ${R.nivelHoje.nome}</span>` : `<span class="chip right">meta: ${R.meta.nome.toLowerCase()}</span>`;
+  // O estudo começa pela sessão guiada; à mão ficam as brechas e o que você fez fora dela.
+  const SS = zsSessao(), NS = ZH.NIVEIS.find((n) => n.id === SS.Ses.tam);
+  const cta = SS.fim ? `<a class="btn line block zcta" href="#/aprendizado/mandarim/estudar">${I('check', 20)}Sessão de hoje feita</a>`
+    : `<a class="btn block zcta" href="#/aprendizado/mandarim/estudar">${I('play', 20)}${SS.nF ? `Continuar a sessão · passo ${SS.nF + 1} de ${SS.nT}` : `Estudar agora · ${NS.nome}, ${SS.Ses.total} min`}</a>`;
+  const aMao = [...MF, ...ZH.METODOS.filter((m) => !MF.includes(m))].filter((m) => m.id !== 'brecha');
   const hoje = `<section class="card" aria-labelledby="zh-hoje"><div class="row-flex"><h3 id="zh-hoje">Hoje</h3>${nvChip}</div>
     <div class="row-flex" style="margin-top:6px;align-items:baseline"><span class="big">${R.minHoje}</span><span class="muted">min de foco</span>${R.brechaHoje ? `<span class="small muted right num">+ ${hTot(R.brechaHoje)} nas brechas</span>` : ''}</div>
-    ${zhBarraDia(R)}<p class="small muted" style="margin-top:22px">${zhFalta(R)}</p>
-    ${MF.map((m) => zhMetRow(m, x)).join('')}
-    <details class="zmais"><summary class="small">Outros métodos</summary>${ZH.METODOS.filter((m) => !MF.includes(m)).map((m) => zhMetRow(m, x)).join('')}</details></section>`;
+    ${zhBarraDia(R)}<p class="small muted" style="margin-top:22px">${zhFalta(R)}</p>${cta}
+    ${zhMetRow(ZH.METODOS.find((m) => m.id === 'brecha'), x)}
+    <details class="zmais" data-k="zmao"${detOpen('zmao')}><summary class="small">Registrar à mão: estudo fora da sessão</summary>${aMao.map((m) => zhMetRow(m, x)).join('')}</details></section>`;
   // Anki
   const anki = `<section class="card" aria-labelledby="zh-anki"><div class="row-flex"><h3 id="zh-anki">Anki de hoje</h3><span class="chip right num">${R.rev7} revisões em 7 dias</span></div>
     <div class="zgrid"><label class="field" style="margin:0"><span>Revisões feitas</span><input class="input num" id="zh-rev" data-in="zhrev" inputmode="numeric" value="${x.rev || ''}" placeholder="0"></label>
@@ -2839,9 +2846,10 @@ const FASE_MET = { 0: ['pron', 'audio', 'brecha'], 1: ['anki', 'novos', 'audio',
 const METODOS_FASE = (F, R) => ZH.METODOS.filter((m) => FASE_MET[F.n].includes(m.id) || (m.id === 'pron' && F.n === 1 && R && R.desde < 42));
 // Cartão do Mandarim na tela Hoje: minutos do dia contra a meta, fase e sequência.
 function zhHojeCard() {
-  const R = zhRes(), m = R.meta, ok = R.minHoje >= m.min;
-  const sub = R.ontemFalhou && !R.nivelHoje ? 'Ontem ficou sem estudo: 10 min hoje mantêm a regra' : `Fase ${R.fase.n} · ${R.fase.nome} · sequência de ${diasTxt(R.seq)}`;
-  return `<a class="card cardlink zhoje" href="#/aprendizado/mandarim" aria-label="Mandarim: ${R.minHoje} de ${m.min} minutos hoje. ${esc(sub)}"><span class="badge-ic${ok ? ' p' : ''}">${ok ? I('check') : '<b class="zhan">中</b>'}</span><div class="grow"><div class="row-flex"><b class="grow">Mandarim</b><span class="small muted num">${R.minHoje}/${m.min} min</span></div>${bar((R.minHoje / m.min) * 100, ok ? 'var(--primary)' : 'var(--a-foc)')}<div class="small muted" style="margin-top:4px">${esc(sub)}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`;
+  const R = zhRes(), m = R.meta, ok = R.minHoje >= m.min, SS = zsSessao(), NS = ZH.NIVEIS.find((n) => n.id === SS.Ses.tam);
+  const sub = SS.fim ? `Sessão feita · fase ${R.fase.n} · sequência de ${diasTxt(R.seq)}` : R.ontemFalhou && !R.nivelHoje ? 'Ontem ficou sem estudo: 10 min hoje mantêm a regra'
+    : SS.nF ? `Continuar a sessão: passo ${SS.nF + 1} de ${SS.nT}` : `Estudar agora: ${NS.nome.toLowerCase()}, ${SS.Ses.total} min · sequência de ${diasTxt(R.seq)}`;
+  return `<a class="card cardlink zhoje" href="${SS.fim ? '#/aprendizado/mandarim' : '#/aprendizado/mandarim/estudar'}" aria-label="Mandarim: ${R.minHoje} de ${m.min} minutos hoje. ${esc(sub)}"><span class="badge-ic${ok ? ' p' : ''}">${ok ? I('check') : '<b class="zhan">中</b>'}</span><div class="grow"><div class="row-flex"><b class="grow">Mandarim</b><span class="small muted num">${R.minHoje}/${m.min} min</span></div>${bar((R.minHoje / m.min) * 100, ok ? 'var(--primary)' : 'var(--a-foc)')}<div class="small muted" style="margin-top:4px">${esc(sub)}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`;
 }
 // Prazo até o próximo marco de horas (100, 500, 1.000 h), no ritmo dos últimos 30 dias.
 const prazoTxt = (d) => (d < 60 ? `~${Math.max(1, Math.round(d / 7))} ${Math.round(d / 7) > 1 ? 'semanas' : 'semana'}` : d < 730 ? `~${Math.round(d / 30.4)} meses` : `~${n1(d / 365).replace(',0', '')} anos`);
@@ -2909,12 +2917,105 @@ function zhCfgSheet() {
     <button class="btn block" style="margin-top:16px" data-act="zCfgSalvar">Salvar</button>`, 'zc');
 }
 
+// Caixas que abrem e fecham (details com data-k) continuam abertas quando a tela é desenhada de novo.
+const DET = new Set();
+document.addEventListener('toggle', (e) => { const d = e.target; if (d instanceof HTMLElement && d.tagName === 'DETAILS' && d.dataset.k) { if (d.open) DET.add(d.dataset.k); else DET.delete(d.dataset.k); } }, true);
+const detOpen = (k) => (DET.has(k) ? ' open' : '');
+
+// ---------- Sessão guiada: Estudar agora ----------
+// O plano monta os passos do dia (mandarim.js, sessao): o que fazer, os materiais e um cronômetro por passo. Ao concluir,
+// os minutos vão para o método do passo e o passo fica feito no dia (ses), igual nos aparelhos. O cronômetro é só deste
+// aparelho (S.zs) e conta pelo relógio: segue com o app fechado, para estudar no Anki ou no Podcasts e voltar para concluir.
+function zsEstado() {
+  const h = zhHoje();
+  if (!S.zs || S.zs.d !== h) S.zs = { d: h, tam: null, at: null, run: null, t0: 0, alvo: 0, acc: {}, pul: [], av: [] };
+  return S.zs;
+}
+const zsMs = (z, met) => (Number(z.acc[met]) || 0) + (z.run === met && z.t0 ? Math.max(0, Date.now() - z.t0) : 0);
+// Tamanho de hoje: o escolhido na sessão; senão o Mínimo no dia leve, senão a meta dos ajustes.
+function zsTam(R) { const z = S.zs; return z && z.d === zhHoje() && ['min', 'pad', 'turbo'].includes(z.tam) ? z.tam : ZH.diaLeve(zhHoje(), R.desde) ? 'min' : R.cfg.meta; }
+function zsSessao() {
+  const R = zhRes(), Ses = ZH.sessao(R, zsTam(R), zhHoje()), feitos = new Set(R.hoje.ses);
+  const base = Ses.passos.filter((p) => !p.extra), nF = base.filter((p) => feitos.has(p.met)).length;
+  return { R, Ses, feitos, nF, nT: base.length, fim: nF === base.length };
+}
+// O passo aberto: o que está rodando, o escolhido ou o primeiro que falta (os pulados depois; o "se sobrar tempo" no fim).
+function zsAtual(Ses, z, feitos) {
+  const tem = (m) => Ses.passos.some((p) => p.met === m);
+  if (z.run && tem(z.run)) return z.run;
+  if (z.at && tem(z.at)) return z.at;
+  const falta = Ses.passos.filter((p) => !feitos.has(p.met));
+  const prox = falta.find((p) => !p.extra && !z.pul.includes(p.met)) || falta.find((p) => !p.extra) || falta[0];
+  return prox ? prox.met : null;
+}
+function zsPara(z) { if (z.run) { z.acc[z.run] = zsMs(z, z.run); z.run = null; z.t0 = 0; } }
+const zsLink = (m) => `<a class="vlink" href="${esc(m.url || `https://www.youtube.com/results?search_query=${encodeURIComponent(m.yt)}`)}" target="_blank" rel="noopener noreferrer">${I(m.yt ? 'tv' : 'link', 18)}<span>${esc(m.n)}</span><span class="sr">, abre fora do Painel</span></a>`;
+const zsCampo = (id, k, rot, v) => `<label class="field"><span>${rot}</span><input class="input num" id="${id}" data-in="${k}" inputmode="numeric" value="${v || ''}" placeholder="0"></label>`;
+function zsCorpo(p, z, x, ok) {
+  const M = ZH.METODOS.find((m) => m.id === p.met);
+  const lista = `<ul class="zlist">${p.lista.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  const mat = p.mat.length ? `<div class="zsmat">${p.mat.map(zsLink).join('')}</div>` : '';
+  const cont = p.met === 'anki' ? zsCampo('zh-rev', 'zhrev', 'Revisões feitas (da tela do Anki)', x.rev) : p.met === 'novos' ? zsCampo('zh-nov', 'zhnov', 'Palavras novas de hoje', x.nov) : '';
+  if (ok) return `${lista}${cont}<p class="small muted" style="margin-top:10px">Feito: ${x.m[p.met] || 0} min de ${esc(M.nome.toLowerCase())} hoje. Para corrigir os minutos, use Registrar à mão no Mandarim.</p><button class="zslnk small" data-act="zDesfaz" data-arg="${p.met}">Marcar como não feito</button>`;
+  const seg = Math.floor(zsMs(z, p.met) / 1000), roda = z.run === p.met;
+  const bt = roda ? `<button class="btn ghost" data-act="zPausa">${I('pause', 20)}Pausar</button><button class="btn" data-act="zFim">${I('check', 20)}Concluir</button>`
+    : seg ? `<button class="btn ghost" data-act="zGo">${I('play', 20)}Continuar</button><button class="btn" data-act="zFim">${I('check', 20)}Concluir</button>`
+    : `<button class="btn" data-act="zGo">${I('play', 20)}Começar</button><button class="btn line" data-act="zJa">Já fiz · ${p.min} min</button>`;
+  return `${lista}${mat}${cont}<div class="ztimer"><span class="t num"${roda ? ' id="zsT"' : ''} role="timer" aria-label="Tempo neste passo">${fmtT(seg)}</span><span class="small muted">de ${p.min} min${roda ? '' : seg ? ', pausado' : ''}</span></div>
+    <div class="btnrow">${bt}</div>${p.extra ? '' : '<button class="zslnk small" data-act="zPula">Pular este passo por agora</button>'}`;
+}
+// Dia leve: o que fica fora do tempo de estudo (revisão da semana, gravação do mês, missão de cultura).
+function zsLeve(R) {
+  const mes = zhHoje().slice(0, 7), grav = ZH.feito(S.lastSets[ZH.K_GRAV + mes]).f, C = ZH.cultura(S.lastSets, zhHoje(), R.ini);
+  return `<section class="card" aria-labelledby="zs-leve"><h3 id="zs-leve">Fora do tempo de estudo</h3>
+    <div class="row zrow"><span class="badge-ic">${I('note', 20)}</span><div class="grow"><div class="ttl">Revisão da semana</div><div class="meta">O que funcionou, o que travou e uma coisa para mudar. Nesta semana: ${hTot(R.m7 + R.b7)}, brechas incluídas.</div></div></div>
+    <button class="row zrow" data-act="zGrav" aria-pressed="${grav}"><span class="badge-ic${grav ? ' p' : ''}">${I(grav ? 'check' : 'clock', 20)}</span><div class="grow"><div class="ttl">Gravação do mês</div><div class="meta">${grav ? 'Feita.' : '1 minuto falando sobre o seu dia. Vale 15 XP.'}</div></div></button>
+    <button class="row zrow" data-act="zCult" aria-pressed="${C.feita}"><span class="badge-ic${C.feita ? ' p' : ''}">${I(C.feita ? 'check' : 'map', 20)}</span><div class="grow"><div class="ttl">Missão da semana: ${esc(C.missao.tema)}</div><div class="meta">${esc(C.missao.txt)}</div></div></button></section>`;
+}
+function Estudar() {
+  const { R, Ses, feitos, nF, nT, fim } = zsSessao(), z = zsEstado(), x = R.hoje, at = zsAtual(Ses, z, feitos);
+  const N = ZH.NIVEIS.find((n) => n.id === Ses.tam), dow = dayAt(zhHoje()).getDay();
+  const nota = Ses.leve ? 'Dia leve: o Mínimo basta hoje.' : R.ontemFalhou && !R.nivelHoje ? 'Ontem ficou sem estudo: só o Mínimo de hoje já cumpre a regra de nunca falhar dois dias.' : dow === 6 && Ses.tam !== 'turbo' ? 'Sábado: bom dia para o Turbo, se der.' : '';
+  const passo = (p, i) => {
+    const ok = feitos.has(p.met), cur = p.met === at, M = ZH.METODOS.find((m) => m.id === p.met);
+    const ms = zsMs(z, p.met);
+    const meta = ok ? `Feito · ${x.m[p.met] || 0} min` : z.run === p.met ? 'Cronômetro rodando' : ms ? `Pausado em ${fmtT(Math.floor(ms / 1000))} de ${p.min} min` : `${p.extra ? 'Se sobrar tempo · ' : ''}${p.min} min · ${M.nome}`;
+    return `<li class="zpasso${ok ? ' ok' : ''}${cur ? ' cur' : ''}"><button class="row zrow" data-act="zAt" data-arg="${p.met}" aria-expanded="${cur}"><span class="badge-ic${ok ? ' p' : ''}"${ok ? '' : ` style="color:${ZH.GRUPOS[M.g].cor}"`}>${ok ? I('check', 20) : `<b class="num">${i + 1}</b>`}</span><div class="grow"><div class="ttl">${esc(p.nome)}</div><div class="meta">${meta}</div></div></button>${cur ? `<div class="zcorpo">${zsCorpo(p, z, x, ok)}</div>` : ''}</li>`;
+  };
+  const mais = Ses.tam === 'min' ? 'Quer mais? Troque para o Padrão: os passos feitos continuam valendo.' : Ses.tam === 'pad' ? 'Quer mais? O Turbo soma escuta extra aos passos de hoje.' : '';
+  const feito = fim ? `<div class="card soft"><div class="row-flex">${I('check')}<h3>Sessão de hoje feita</h3></div><p class="small" style="margin-top:6px">${R.minHoje} min de foco${R.nivelHoje ? `, dia ${R.nivelHoje.nome.toLowerCase()}` : ''}, sequência de ${diasTxt(R.seq)}.</p><p class="small muted" style="margin-top:6px">${mais} Na academia ou no caminho, a escuta nas brechas soma horas: registre no Mandarim.</p></div>` : '';
+  return {
+    title: 'Estudar agora', chrome: 'focus', // sem abas nem Registrar: só a sessão
+    html: `${backbar('aprendizado/mandarim', 'Mandarim')}${hdr('Estudar agora', `${N.nome} · ${Ses.total} min · Fase ${R.fase.n}: ${R.fase.nome}`)}
+      <div class="card"><div class="seg" role="group" aria-label="Tamanho da sessão de hoje">${ZH.NIVEIS.map((n) => `<button type="button" aria-pressed="${Ses.tam === n.id}" data-act="zTam" data-arg="${n.id}">${n.nome} · ${n.min}</button>`).join('')}</div>
+        ${nota ? `<p class="small muted" style="margin-top:10px">${nota}</p>` : ''}
+        <div style="margin-top:12px"><div class="row-flex small"><span class="grow b">${nF} de ${nT} passos</span><span class="muted num">${R.minHoje} de ${Ses.total} min de foco</span></div>${bar(Math.min(100, (R.minHoje / Ses.total) * 100), fim ? 'var(--primary)' : 'var(--a-foc)')}</div></div>
+      ${feito}
+      <section class="card" aria-labelledby="zs-passos"><h3 id="zs-passos" class="sr">Passos de hoje</h3><ol class="zses">${Ses.passos.map(passo).join('')}</ol></section>
+      ${Ses.leve ? zsLeve(R) : ''}
+      <p class="xs muted zsnota">O cronômetro conta pelo relógio: abra o Anki ou o Podcasts, estude e volte para concluir.</p>`,
+  };
+}
+function zsConclui(ja) {
+  const z = zsEstado(), { Ses, feitos } = zsSessao(), met = zsAtual(Ses, z, feitos), p = Ses.passos.find((q) => q.met === met);
+  if (!p || feitos.has(met)) return;
+  if (z.run === met) zsPara(z);
+  // Cronômetro esquecido rodando: no máximo 3 vezes o tempo do passo (o resto se ajusta à mão).
+  const min = ja ? p.min : Math.min(Math.max(1, Math.round((Number(z.acc[met]) || 0) / 60000)), p.min * 3);
+  const x = ZH.comMinutos(S.lastSets[ZH.K_DIA + zhHoje()], met, min);
+  x.ses = [...new Set([...x.ses, met])];
+  delete z.acc[met]; z.at = null; z.pul = z.pul.filter((k) => k !== met);
+  zhPutDia(x);
+  render(true);
+  toast(`${I('check', 18)} ${esc(p.nome)}: ${min} min`);
+}
+
 const ROUTES = {
   onboarding: Onboarding, hoje: Hoje, saude: Saude, 'saude/treino': Treino, 'saude/treino-editar': EditarTreino, 'saude/exercicios': Exercicios, 'saude/campanha': Campanha, 'saude/dieta': Dieta, 'saude/refeicao': Refeicao, 'saude/exames': Exames,
   'saude/treinos': Treinos, 'saude/medidas': Medidas, 'saude/dieta-plano': DietaPlano, 'saude/dieta-modelos': DietaModelos, 'saude/dieta-ref': DietaRef, 'saude/dieta-alimentos': DietaAlimentos,
   dinheiro: Dinheiro, 'dinheiro/contas': Contas, 'dinheiro/cartoes': Cartoes, 'dinheiro/patrimonio': Patrimonio, 'dinheiro/importar': Importar, 'dinheiro/sincronizar': Sincronizar,
   'dinheiro/lancamentos': Lancamentos, 'dinheiro/categorias': PlanoContas,
-  agenda: Agenda, ficha: Ficha, ajustes: Ajustes, aprendizado: Aprendizado, 'aprendizado/mandarim': Mandarim,
+  agenda: Agenda, ficha: Ficha, ajustes: Ajustes, aprendizado: Aprendizado, 'aprendizado/mandarim': Mandarim, 'aprendizado/mandarim/estudar': Estudar,
 };
 const TAB_OF = (r) => (r.startsWith('saude') ? 'saude' : r.startsWith('aprendizado') ? 'aprendizado' : r.startsWith('dinheiro') ? 'dinheiro' : r === 'agenda' ? 'agenda' : ['ficha', 'ajustes'].includes(r) ? 'ficha' : 'hoje');
 // Navegação lateral no computador.
@@ -2923,7 +3024,7 @@ const NAV = [
   ['Saúde', [['saude', 'Resumo', 'heart'], ['saude/treinos', 'Treino', 'dumbbell'], ['saude/exercicios', 'Exercícios', 'search'], ['saude/campanha', 'Plano de treino', 'target'], ['saude/dieta', 'Dieta de hoje', 'utensils'], ['saude/dieta-plano', 'Plano alimentar', 'note'], ['saude/dieta-alimentos', 'Alimentos', 'search'], ['saude/medidas', 'Medidas', 'scale'], ['saude/exames', 'Exames', 'flask']]],
   ['Dinheiro', [['dinheiro', 'Visão geral', 'wallet'], ['dinheiro/contas', 'Contas a pagar', 'receipt'], ['dinheiro/cartoes', 'Cartões e faturas', 'card'], ['dinheiro/patrimonio', 'Patrimônio', 'pie'], ['dinheiro/lancamentos', 'Lançamentos', 'file'], ['dinheiro/categorias', 'Plano de contas', 'tag'], ['dinheiro/sincronizar', 'Sincronizar', 'link']]],
   ['Assessor', [['agenda', 'Agenda e tarefas', 'calendar']]],
-  ['Aprendizado', [['aprendizado', 'Seus estudos', 'book'], ['aprendizado/mandarim', 'Mandarim', 'globe']]],
+  ['Aprendizado', [['aprendizado', 'Seus estudos', 'book'], ['aprendizado/mandarim', 'Mandarim', 'globe'], ['aprendizado/mandarim/estudar', 'Estudar agora', 'play']]],
   ['Personagem', [['ficha', 'Ficha do personagem', 'shield'], ['ajustes', 'Integrações e ajustes', 'sliders']]],
 ];
 
@@ -3329,6 +3430,29 @@ const A = {
   zGrav: () => zhFeito(ZH.K_GRAV + zhHoje().slice(0, 7), 15, 'Gravação do mês', 'Gravação desmarcada'),
   zCult: () => zhFeito(ZH.cultura(S.lastSets, zhHoje()).k, 10, 'Missão de cultura', 'Missão desmarcada'),
   zCfg: () => zhCfgSheet(),
+  // Sessão guiada
+  zTam: (arg) => { if (!['min', 'pad', 'turbo'].includes(arg)) return; const z = zsEstado(); z.tam = arg; z.at = z.run || null; save(); render(true, `[data-act="zTam"][data-arg="${arg}"]`); },
+  zAt: (met) => { const z = zsEstado(); if (z.run && z.run !== met) zsPara(z); z.at = met; save(); render(true, `[data-act="zAt"][data-arg="${met}"]`); },
+  zGo: () => {
+    const z = zsEstado(), { Ses, feitos } = zsSessao(), met = zsAtual(Ses, z, feitos), p = Ses.passos.find((q) => q.met === met);
+    if (!p) return;
+    if (z.run && z.run !== met) zsPara(z);
+    if (z.run !== met) { z.run = met; z.t0 = Date.now(); z.alvo = p.min; }
+    z.at = met; unlockAudio(); save(); render(true, '[data-act="zPausa"]');
+  },
+  zPausa: () => { zsPara(zsEstado()); save(); render(true, '[data-act="zGo"]'); },
+  zFim: () => zsConclui(false),
+  zJa: () => zsConclui(true),
+  // Pular: abre o próximo que falta depois deste (dando a volta); o pulado volta quando os outros acabarem.
+  zPula: () => {
+    const z = zsEstado(), { Ses, feitos } = zsSessao(), met = zsAtual(Ses, z, feitos), i = Ses.passos.findIndex((p) => p.met === met);
+    if (i < 0) return;
+    if (z.run === met) zsPara(z);
+    if (!z.pul.includes(met)) z.pul.push(met);
+    const prox = [...Ses.passos.slice(i + 1), ...Ses.passos.slice(0, i)].find((p) => !p.extra && !feitos.has(p.met) && !z.pul.includes(p.met));
+    z.at = prox ? prox.met : null; save(); render(true);
+  },
+  zDesfaz: (met) => { const x = zhDia(); x.ses = x.ses.filter((k) => k !== met); S.lastSets[ZH.K_DIA + zhHoje()] = ZH.paraGuardar(x); save(); render(true); toast('Passo desmarcado. Os minutos ficam.'); },
   zMeta: (id, t) => { t.closest('.seg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === t))); },
   zCfgSalvar: () => {
     const ini = document.getElementById('zc-ini')?.value, base = parseInt(document.getElementById('zc-base')?.value || '0', 10);
@@ -4184,10 +4308,10 @@ window.addEventListener('resize', fitRestbar);
 
 
 // ---------- Render ----------
-const VERSION = '0.13.0';
+const VERSION = '0.14.0';
 function current() { const h = location.hash.replace(/^#\/?/, ''); return ROUTES[h] ? h : 'hoje'; }
 const TOP = ['hoje', 'saude', 'dinheiro', 'aprendizado', 'agenda', 'ficha'];
-const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
+const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', 'aprendizado/mandarim/estudar': 'Estudar agora', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
 let lastRoute = null, curTab = 'hoje', shownIdx = null;
 function render(keep, focusSel) {
   aplicarDieta(); aplicarB3();
@@ -4274,6 +4398,12 @@ setInterval(() => {
   const rt = document.getElementById('restT');
   if (rt && S.rest) { const s = Math.ceil((S.rest.end - Date.now()) / 1000); if (s <= 0) { S.rest = null; save(); if (navigator.vibrate) navigator.vibrate(200); beep(); toast(`${I('timer', 18)} Descanso acabou. Próxima série.`); swapPart('.restbar'); } else rt.textContent = fmtT(s); }
   const wt = document.getElementById('wT'); if (wt && S.wStart) wt.textContent = fmtT(Math.floor((Date.now() - S.wStart) / 1000));
+  // Sessão do Mandarim: o tempo do passo e um aviso (bipe) quando chega no tempo planejado, uma vez por passo.
+  const zt = document.getElementById('zsT'), z = S.zs;
+  if (zt && z && z.run) {
+    const s = Math.floor(zsMs(z, z.run) / 1000); zt.textContent = fmtT(s);
+    if (z.alvo && s >= z.alvo * 60 && !z.av.includes(z.run)) { z.av.push(z.run); save(); if (navigator.vibrate) navigator.vibrate(200); beep(); toast(`${I('timer', 18)} Tempo do passo. Conclua quando terminar.`); }
+  }
   // Contagem até poder pedir outro código (o Supabase recusa antes de 60 s).
   const rs = document.getElementById('sb-resend');
   if (rs && !LG.busy) { const w = resendWait(), off = !navigator.onLine, t = w ? `Mandar outro em ${Math.ceil(w / 1000)} s` : 'Mandar outro'; rs.disabled = !!w || off; if (rs.textContent !== t) rs.textContent = t; }
@@ -4296,7 +4426,7 @@ let audio = null, wake = null;
 function unlockAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); } catch { audio = null; } }
 function beep() { if (!audio) return; try { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.18); } catch { /* sem áudio */ } }
 async function keepAwake() {
-  const want = current() === 'saude/treino' && (S.wStart || S.rest) && document.visibilityState === 'visible';
+  const want = ((current() === 'saude/treino' && (S.wStart || S.rest)) || (current() === 'aprendizado/mandarim/estudar' && S.zs && S.zs.run)) && document.visibilityState === 'visible';
   try { if (want && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } else if (!want && wake) { await wake.release(); wake = null; } } catch { wake = null; }
 }
 document.addEventListener('visibilitychange', async () => {

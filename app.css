@@ -547,6 +547,18 @@ details summary { cursor: pointer; min-height: 32px; display: flex; align-items:
 .zmat dt { font-size: 13px; font-weight: 700; color: var(--muted); }
 .zmat dd { margin: 0; font-size: 15px; line-height: 1.4; }
 .zmat .vlink { margin-left: 4px; white-space: nowrap; }
+.zcta { margin-top: 14px; }
+.zses { list-style: none; margin: 0; padding: 0; }
+.zses > li:first-child > .row { border-top: 0; }
+.zpasso.ok .ttl { color: var(--muted); }
+.zpasso.cur > .row .ttl { color: var(--ink); }
+.zcorpo { padding: 0 0 14px; }
+.zcorpo .zlist { margin-top: 2px; }
+.zsmat { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 8px; }
+.ztimer { display: flex; align-items: baseline; gap: 8px; margin-top: 14px; }
+.ztimer .t { font-size: 40px; font-weight: 800; letter-spacing: -.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+.zslnk { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--primary); font-weight: 600; }
+.zsnota { margin: 4px 4px 0; }
 .zdias { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; margin-top: 12px; }
 .zdias > div { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .zdias i { width: 100%; max-width: 22px; aspect-ratio: 1; border-radius: 6px; background: var(--surface-2); }

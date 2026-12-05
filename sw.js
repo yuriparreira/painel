@@ -1,5 +1,5 @@
 // Service worker do Painel: guarda o app no aparelho para abrir sem internet.
-const VERSION = 'painel-0.13.0';
+const VERSION = 'painel-0.14.0';
 const SHELL = ['./', './index.html', './app.css', './app.js', './data.js', './sync.js', './nuvem.js', './icons.js', './catalogo.js', './alimentos.js', './taco.js', './dieta.js', './pagar.js', './b3.js', './mandarim.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 

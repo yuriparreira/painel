@@ -1,7 +1,8 @@
 // Mandarim: estudo diário com fases, métodos, Anki e marcos. Só lógica (sem tela), para testar fora do navegador.
 // Guardado no lastSets (vai para a nuvem chave a chave):
 //   '~zc'            config { ini 'AAAA-MM-DD', base palavras que já sabia, meta 'min'|'pad'|'turbo', t }
-//   '~zh:AAAA-MM-DD' dia { m: { metodo: minutos }, rev revisões do Anki, nov palavras novas, xp nível já premiado (1 a 3), t }
+//   '~zh:AAAA-MM-DD' dia { m: { metodo: minutos }, rev revisões do Anki, nov palavras novas, xp nível já premiado (1 a 3),
+//                    ses passos da sessão guiada já feitos (os métodos deles), t }
 //   '~zg:AAAA-MM'    gravação do mês { f 1 feita | 0 desmarcada, xp 1 já premiada, t } (o antigo { t } conta como feita)
 //   '~zk:AAAA-MM-DD' missão de cultura da semana, pela segunda-feira { f 1 feita | 0 desmarcada, xp 1 já premiada, t }
 export const K_CFG = '~zc', K_DIA = '~zh:', K_GRAV = '~zg:', K_CULT = '~zk:';
@@ -122,7 +123,8 @@ export function diaValido(v) {
   const o = v && typeof v === 'object' && !Array.isArray(v) ? v : {}, m = {};
   const mm = o.m && typeof o.m === 'object' && !Array.isArray(o.m) ? o.m : {};
   for (const k of Object.keys(mm)) if (MET.has(k)) { const x = int(mm[k], 600); if (x) m[k] = x; }
-  return { m, rev: int(o.rev, 5000), nov: int(o.nov, 500), xp: int(o.xp, 3) };
+  const ses = Array.isArray(o.ses) ? [...new Set(o.ses.filter((k) => MET.has(k)))] : [];
+  return { m, rev: int(o.rev, 5000), nov: int(o.nov, 500), xp: int(o.xp, 3), ses };
 }
 // minutos: tudo, brechas incluídas (são as horas). foco: o que conta para o nível do dia e para a sequência.
 export const minutos = (d) => Object.values(d.m).reduce((a, x) => a + x, 0);
@@ -212,5 +214,92 @@ export function comMinutos(v, metodo, delta) {
 }
 // O que guardar no lastSets: só os campos usados, sem zeros.
 export function paraGuardar(x, t = Date.now()) {
-  const o = { m: x.m, t }; if (x.rev) o.rev = x.rev; if (x.nov) o.nov = x.nov; if (x.xp) o.xp = x.xp; return o;
+  const o = { m: x.m, t }; if (x.rev) o.rev = x.rev; if (x.nov) o.nov = x.nov; if (x.xp) o.xp = x.xp; if (x.ses && x.ses.length) o.ses = x.ses; return o;
+}
+
+// ---------- Sessão guiada ("Estudar agora") ----------
+// Os passos do dia, montados pelo plano. Um passo por método: o tempo do passo vai para esse método, e o passo
+// feito fica no dia (ses), igual nos aparelhos. A semana 1 segue "Os primeiros 7 dias" do plano; depois, os blocos
+// do dia Padrão da fase (30 min), cortados no Mínimo (10) e estendidos no Turbo (60). Domingo e o 7º dia são leves:
+// o Mínimo e, fora do tempo, a revisão da semana, a gravação do mês e a missão de cultura.
+const LK = {
+  pron: { n: 'Vídeo de pronúncia', url: 'https://www.youtube.com/watch?v=FlaJ12tmtu4' },
+  lazy0: { n: 'Lazy Chinese, Complete Beginner', yt: 'Lazy Chinese complete beginner' },
+  lazy1: { n: 'Lazy Chinese, Beginner', yt: 'Lazy Chinese beginner' },
+  lazyp: { n: 'Lazy Chinese no Podcasts', url: 'https://podcasts.apple.com/podcast/id1610476816' },
+  cay: { n: 'Chinese Around You no Podcasts', url: 'https://podcasts.apple.com/us/podcast/id1803751955' },
+  tpd: { n: 'Tone Pair Drills', url: 'https://challenges.hackingchinese.com/resources/stories/164-mandarin-chinese-tone-pair-drills-sinosplice' },
+  du: { n: 'Du Chinese', url: 'https://www.duchinese.net' },
+  annie: { n: 'Story Learning Chinese with Annie', yt: 'Story Learning Chinese with Annie' },
+  mc: { n: 'Mandarin Corner', yt: 'Mandarin Corner' },
+  dashu: { n: 'Dashu Mandarin', yt: 'Dashu Mandarin' },
+};
+const P = (met, min, nome, lista, mat = []) => ({ met, min, nome, lista, mat });
+export const SEMANA1 = [
+  [P('pron', 20, 'Pronúncia: introdução e tons', ['Escolha o horário fixo e o gatilho: "depois do café, abro o Painel"', 'Instale o Pleco (dicionário), o Anki e o Pinyin Trainer', 'Vídeo de pronúncia: a introdução e os tons, repetindo em voz alta', 'Repita "ma" nos 4 tons, devagar: mā, má, mǎ, mà'], [LK.pron]),
+    P('audio', 10, 'Escuta', ['Lazy Chinese, Complete Beginner, só para acostumar o ouvido. Entender pouco é normal'], [LK.lazy0, LK.lazyp])],
+  [P('pron', 20, 'Pronúncia: iniciais e finais', ['Vídeo: finais simples e as iniciais difíceis', 'As 3 posições da língua, no espelho: j q x, zh ch sh r, z c s', 'Aspiração com uma folha de papel na frente da boca: bà e pà, dà e tà, gē e kē. Ela só mexe no segundo de cada par'], [LK.pron]),
+    P('audio', 10, 'Escuta', ['Lazy Chinese, Complete Beginner: repita baixinho o que conseguir'], [LK.lazy0, LK.lazyp])],
+  [P('pron', 20, 'Pronúncia: finais e tons', ['Vídeo: finais compostas e nasais (-n e -ng, sem virar "pã")', 'Leia em voz alta 20 sílabas da tabela de pinyin do Pleco', 'Diga o tom de 20 palavras ditas por várias vozes (Pinyin Trainer)'], [LK.pron]),
+    P('audio', 10, 'Escuta', ['Lazy Chinese, Complete Beginner'], [LK.lazy0, LK.lazyp])],
+  [P('pron', 15, 'Pares de tons', ['As 20 combinações de pares de tons, ouvindo e repetindo', 'Sandhi: 3º com 3º vira 2º e 3º (nǐ hǎo soa ní hǎo); 不 vira bú antes do 4º tom; 一 muda conforme o tom seguinte'], [LK.tpd]),
+    P('audio', 15, 'Ouvir e repetir', ['Primeira lição do Speaking & Listening Kickstarter (Mandarin Blueprint, grátis): ouça, pause, repita em voz alta'])],
+  [P('novos', 10, 'Primeiros caracteres', ['10 caracteres, cada um com uma imagem mental que junte forma, som e tom: 人 口 大 小 中 不 一 二 三 我', 'Cada um vira um cartão no Anki']),
+    P('audio', 10, 'Ouvir e repetir', ['Lição 2 do Speaking & Listening Kickstarter']),
+    P('pron', 10, 'Tons', ['1º tom alto e reto, mais alto do que parece natural', 'Pares de tons'], [LK.tpd])],
+  [P('anki', 5, 'Revisões', ['Os 10 caracteres de ontem, em voz alta']),
+    P('novos', 10, 'Palavras novas', ['Mais 10, com imagem mental e frase de exemplo']),
+    P('fala', 5, 'Gravação do "antes"', ['Grave você lendo 10 sílabas e 3 frases e guarde: é o seu ponto de partida']),
+    P('pron', 10, 'Tons', ['Pergunta com 吗 sem subir a voz no fim: 你好吗？', 'Pares de tons'], [LK.tpd])],
+  [P('anki', 10, 'Revisões', ['Todas as vencidas, lendo em voz alta']),
+    P('pron', 10, 'Tons', ['Pares de tons e o tom de palavras ditas por várias vozes'], [LK.tpd]),
+    P('audio', 10, 'Escuta', ['Lazy Chinese, Complete Beginner'], [LK.lazy0, LK.lazyp])],
+];
+const REV = (txt = 'Todas as vencidas, lendo cada frase em voz alta') => P('anki', 10, 'Revisões', [txt, 'Nos cartões português → chinês, diga a frase inteira antes de virar']);
+const MINIMO = [P('anki', 5, 'Revisões', ['Só as vencidas. Sem palavras novas hoje, se faltar tempo']), P('audio', 5, 'Uma frase em voz alta', ['Uma frase do áudio de hoje, 5 vezes, junto com o áudio'])];
+function padrao(F, desde, turbo) {
+  const tons = desde < 42;
+  if (F.n === 1) return [
+    REV(),
+    P('novos', 10, 'Palavras novas', [`A cota da fase: ${F.cota} por dia`, 'Cada uma com imagem mental (componentes, som e tom) e frase de exemplo']),
+    P('audio', tons ? 5 : 10, tons ? 'Frases em voz alta' : 'Frases e shadowing', ['As frases de exemplo de hoje junto com o áudio, imitando tom e ritmo, 5 vezes cada', ...(tons ? [] : ['Depois, shadowing com um episódio da fase'])], tons ? [] : [LK.lazy1]),
+    ...(tons ? [P('pron', 5, 'Tons', ['Pares de tons e o tom de palavras ditas por várias vozes. Até a 6ª semana'], [LK.tpd])] : []),
+    { ...P('leitura', 10, 'Leitura', ['Uma história do Du Chinese (Newbie): leia, ouça, leia em voz alta'], [LK.du]), extra: !turbo },
+    ...(turbo ? [P('video', 20, 'Escuta extra', ['Um episódio de Lazy Chinese Beginner ou Chinese Around You, duas vezes'], [LK.lazy1, LK.cay])] : []),
+  ];
+  if (F.n === 2) return [
+    REV(),
+    P('novos', 5, 'Palavras novas', [`A cota da fase: ${F.cota} por dia, com imagem mental e frase`]),
+    P('audio', 5, 'Shadowing', ['As 10 a 20 frases da semana, falando junto com o áudio']),
+    P('leitura', 5, 'Uma história graduada', ['Du Chinese (Elementary): leia, ouça, leia em voz alta'], [LK.du]),
+    turbo ? P('fala', 15, 'Conversa', ['IA por voz, troca de idioma ou professor. Use o roteiro da fase 2 do plano']) : P('fala', 5, 'Saída', ['1 a 3 frases suas sobre o dia, gravadas; ou 5 min com a IA por voz']),
+    ...(turbo ? [P('video', 20, 'Série com as 3 passadas', ['Um episódio: legenda em português, depois só em chinês, depois sem legenda'], [LK.annie])] : []),
+  ];
+  if (F.n === 3) return [
+    REV('Revisões e as frases mineradas, em voz alta'),
+    P('leitura', 10, 'Leitura', ["Mandarin Companion 2, Chinese Breeze 4 ou The Chairman's Bao"], [LK.du]),
+    P('audio', 5, 'Shadowing', ['Um trecho de 1 min do Mandarin Corner, até sair junto'], [LK.mc]),
+    turbo ? P('fala', 15, 'Conversa', ['Professor, troca de idioma ou IA por voz']) : P('fala', 5, 'Saída', ['Conte o dia em 1 minuto, gravado']),
+    ...(turbo ? [P('video', 20, 'Input nativo', ['Mandarin Corner com legenda em chinês, ou um episódio de série'], [LK.mc])] : []),
+  ];
+  return [
+    REV('Revisões, em voz alta'),
+    P('video', 10, 'Input nativo', ['Podcast, drama ou vídeo nativo, sem legenda em português'], [LK.dashu]),
+    P('audio', 5, 'Shadowing', ['Um trecho de 1 min, até sair junto']),
+    turbo ? P('fala', 15, 'Conversa', ['Professor ou troca de idioma']) : P('fala', 5, 'Saída', ['Conte o dia em 1 minuto, gravado']),
+    ...(turbo ? [P('leitura', 20, 'Leitura', ['Um capítulo de livro graduado ou do romance da fase'])] : []),
+  ];
+}
+// Dia leve: domingo, ou o 7º dia da semana de pronúncia.
+export const diaLeve = (hoje, desde) => dia0(hoje).getDay() === 0 || desde === 6;
+// tam: 'min' | 'pad' | 'turbo'. R: resumo(). Cada passo: { met, min, nome, lista, mat, extra? }.
+export function sessao(R, tam, hoje) {
+  const F = R.fase, leve = diaLeve(hoje, R.desde);
+  let passos;
+  if (F.n === 0) {
+    const dia = SEMANA1[Math.min(Math.max(R.desde, 0), 6)];
+    passos = tam === 'min' ? dia.slice(0, 2).map((p) => ({ ...p, min: 5 })) : tam === 'turbo' ? dia.map((p) => ({ ...p, min: p.min * 2 })) : dia;
+  } else passos = tam === 'min' ? MINIMO : padrao(F, R.desde, tam === 'turbo');
+  const total = passos.reduce((a, p) => a + (p.extra ? 0 : p.min), 0);
+  return { tam, leve, passos, total };
 }
