@@ -13,12 +13,14 @@ export function valor(doc: Doc, k: string): any {
   try { return JSON.parse(e[2]); } catch { return null; }
 }
 
-// Mandarim (mandarim.js): '~zh:AAAA-MM-DD' = { m: { método: minutos } }; o Mínimo (10 min) mantém a sequência.
+// Mandarim (mandarim.js): '~zh:AAAA-MM-DD' = { m: { método: minutos } }; o Mínimo (10 min de foco) mantém a sequência.
+// A escuta nas brechas (academia, caminho) soma horas, mas não conta para o Mínimo, como o foco() do mandarim.js.
+const FORA_DO_FOCO = new Set(['brecha']);
 export const MINIMO = 10;
 export function minutos(doc: Doc, dia: string) {
   const v = valor(doc, `lastSets|~zh:${dia}`);
   if (!v || typeof v.m !== 'object' || !v.m || Array.isArray(v.m)) return 0;
-  return Object.values(v.m).reduce((a: number, x) => { const n = Number(x); return a + (Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), 600) : 0); }, 0);
+  return Object.entries(v.m).reduce((a: number, [k, x]) => { if (FORA_DO_FOCO.has(k)) return a; const n = Number(x); return a + (Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), 600) : 0); }, 0);
 }
 
 // Às 21h: se hoje ainda não teve o Mínimo, um aviso. Mais forte se ontem também passou em branco
