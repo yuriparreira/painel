@@ -9,13 +9,14 @@ import * as AL from './alimentos.js';
 import * as DT from './dieta.js';
 import * as PG from './pagar.js';
 import * as B3M from './b3.js';
+import * as ZH from './mandarim.js';
 // Dentro de uma moldura de outro site (clickjacking), o Painel não abre: o GitHub Pages não deixa mandar o cabeçalho que bloqueia isso.
 let emMoldura = true; try { emMoldura = window.top !== window.self; } catch { /* moldura de outro site */ }
 if (emMoldura) { document.body.textContent = 'O Painel só abre na própria página.'; throw new Error('Painel em moldura'); }
 // Se o aparelho ainda guarda só os arquivos de uma versão sem o sync.js (sem internet, antes da atualização
 // terminar), o app abre sem o login em vez de ficar em branco.
 const sbOff = async () => { const e = new Error('offline'); e.code = 'offline'; throw e; };
-const SB_OFF = { consumeHash: () => null, session: () => null, email: () => null, pending: () => null, clearPending() {}, currentEpoch: () => 0, onChange() {}, sendCode: sbOff, verifyCode: sbOff, fetchPainel: sbOff, fetchSaude: sbOff, lerEstado: sbOff, salvarEstado: sbOff, novoToken: sbOff, ATALHO_URL: '', signOut: async () => 'ok' };
+const SB_OFF = { consumeHash: () => null, session: () => null, email: () => null, pending: () => null, clearPending() {}, currentEpoch: () => 0, onChange() {}, sendCode: sbOff, verifyCode: sbOff, fetchPainel: sbOff, fetchSaude: sbOff, lerEstado: sbOff, salvarEstado: sbOff, novoToken: sbOff, pushChave: sbOff, pushSalvar: sbOff, pushApagar: sbOff, pushTeste: sbOff, ATALHO_URL: '', signOut: async () => 'ok' };
 // Antes da espera abaixo: o navegador pode oferecer a instalação enquanto o sync.js ainda chega.
 let deferredPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; try { if (current() === 'onboarding') render(true); } catch { /* ainda abrindo */ } });
@@ -776,6 +777,8 @@ const dQuando = (d) => (d.getFullYear() === diaNow().getFullYear() ? dShort(d) :
 
 // ---------- Telas ----------
 const hm = (s) => { const m = /(\d{1,2})[:h](\d{2})/.exec(s || ''); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null; };
+// Duas colunas no computador (app.css .cols); no celular a ordem é a mesma de sempre, a da esquerda e depois a da direita.
+const cols = (a, b) => `<div class="cols"><div>${a}</div><div>${b}</div></div>`;
 function Hoje() {
   const V = view(), L = lvl(S.xp), now = new Date(), h = now.getHours();
   const greet = h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite', nome = nomeDe();
@@ -874,14 +877,15 @@ function Hoje() {
   return {
     title: 'Hoje',
     html: `${hdr(`${greet}${nome ? `, ${esc(nome)}` : ''}`, dLong(diaNow()), syncBtn())}
-      ${netbar()}${hero}${evening}${ci}
+      ${netbar()}${cols(`${hero}${evening}${ci}
       <section class="card" aria-labelledby="q-t"><div class="row-flex"><h3 id="q-t">Missões de hoje</h3><span class="chip right num ${doneN === 3 ? 'p' : ''}">${doneN}/3${doneN === 3 ? ' · dia completo' : ''}</span></div>
         ${qrow('corpo', 'Corpo', corpo)}${qrow('comb', 'Combustível', comb)}${qrow('missao', 'Missão', miss)}
         ${doneN < 3 ? `<p class="small muted" style="margin-top:4px">As três juntas dão +20 XP de bônus.${S.pausa ? ' Em Modo Pausa nada disso conta contra você.' : ''}</p>` : ''}
       </section>
-      ${sec('Linha do dia', '<a href="#/agenda">Agenda</a>')}${agenda}
+      ${zhHojeCard()}`, `${sec('Linha do dia', '<a href="#/agenda">Agenda</a>')}${agenda}
       ${sec('Dinheiro', D.REAL ? '<a href="#/dinheiro/contas">Contas</a>' : '')}${moneyCard}
-      ${sec('Semana')}${week}`,
+      ${sec('Semana')}${week}`)}`,
+    wide: true,
   };
 }
 const weekRow = (q) => `<div style="margin-top:12px"><div class="row-flex"><span class="b small grow">${q.t}</span><span class="small muted num">${q.p}/${q.of ?? '—'}${q.un ? ' ' + q.un : ''} · ${q.xp} XP</span></div>${bar(q.of ? (q.p / q.of) * 100 : 0)}</div>`;
@@ -970,16 +974,16 @@ function Saude() {
     : `<div class="card"><p class="small muted" style="margin:0">Sem noites registradas nesta semana. O check-in da manhã pede as horas de sono.</p></div>`;
   return {
     title: 'Saúde',
-    html: `${saudeTopo('saude', planoSub())}
+    wide: true,
+    html: `${saudeTopo('saude', planoSub())}${cols(`
       <button class="card cardlink" style="width:calc(100% - 32px);text-align:left" data-act="energia">
         <span class="sr">${sl == null ? 'Sem check-in de sono hoje.' : `Sono de ${hTxt(sl)}.`}</span>${ring(sl == null ? 0 : lin(sl, 4, 8), Z, 64, sl == null ? '—' : hShort(sl))}<div class="grow"><div class="row-flex"><b>Energia</b><span class="zpill zone-${Z} small">${ZNAME[Z]}</span></div><p class="small muted">Pelas horas de sono do check-in.</p><p class="small" style="margin-top:2px">${advice}</p><span class="sr">Ver como é calculada.</span></div>${I('info', 20, 'class="ic chev"')}
       </button>
       ${treinoHojeCards(false)}
-      ${dietaMini()}
-      ${sec('Peso', '<a href="#/saude/medidas" data-act="sub" data-arg="saude/medidas">Medidas</a>')}${pesoCard()}
+      ${dietaMini()}`, `${sec('Peso', '<a href="#/saude/medidas" data-act="sub" data-arg="saude/medidas">Medidas</a>')}${pesoCard()}
       ${ahCard()}
       ${sec('Sono · 7 dias')}${sono}
-      ${H ? '' : `${sec('Dados de saúde')}${semSaude()}`}
+      ${H ? '' : `${sec('Dados de saúde')}${semSaude()}`}`)}
       <p class="small muted" style="margin:14px 20px">${I('note', 16, 'style="display:inline;vertical-align:-3px"')} ${H && H.fonte ? `${esc(H.fonte)}. ` : ''}${atalhoEm().saude ? `Apple Health recebido ${haQuanto(atalhoEm().saude)} pelo atalho do iPhone; o check-in vale mais que ele no dia em que os dois existem.` : 'Apple Health ainda não conectado: o sono vem do check-in. O atalho do iPhone (em Sincronizar) traz sono, passos, peso e mais.'}</p>`,
   };
 }
@@ -1818,7 +1822,8 @@ function Dinheiro() {
     : `<div class="row-flex">${I('shieldHalf', 22, 'class="ic" style="color:var(--a-pat)"')}<div class="grow"><b class="num">${brl0(SV.reserva)} guardados</b><div class="small muted">Sem o valor dos gastos essenciais na foto manual, os meses de reserva ficam sem número.</div></div></div>`;
   return {
     title: 'Dinheiro',
-    html: `${dinheiroTopo('dinheiro', `${cap(monLong(diaNow()))} · pessoa física`)}${realLine()}
+    wide: true,
+    html: `${dinheiroTopo('dinheiro', `${cap(monLong(diaNow()))} · pessoa física`)}${realLine()}${cols(`
       <div class="card">
         <button class="cardhead" data-act="safe"><span class="row-flex"><span class="muted small">${livreLabel(M)}</span>${I('info', 18, 'class="ic right muted"')}</span>
         ${livreBig(M)}<span class="sr">Ver a conta.</span></button>
@@ -1828,13 +1833,13 @@ function Dinheiro() {
       ${sec('Próximos 7 dias', '<a href="#/dinheiro/contas">Contas a pagar</a>')}
       <div class="card tight">${up.length ? up.map((b) => `<button class="row" data-act="bill" data-arg="${esc(b.id)}"><span class="badge-ic">${I('receipt', 20)}</span><div class="grow"><div class="ttl ellip">${esc(b.n)}</div><div class="meta">${relDue(b)} · ${esc(b.met)}</div></div><div class="amt"><div class="num">${brl(b.v)}</div>${stChip(b.st)}</div></button>`).join('') : `<div class="empty"><p>Nada vence nos próximos 7 dias.</p></div>`}</div>
       ${sec('Reserva de emergência')}
-      <div class="card">${reserva}</div>
+      <div class="card">${reserva}</div>`, `
       ${gastosCard()}
       ${exp}
       ${(D.REAL.pendentes || []).length ? `${sec('Para completar o painel')}<button class="card cardlink" data-act="pendentes"><span class="badge-ic">${I('target')}</span><div class="grow"><b>${D.REAL.pendentes.length === 1 ? 'Falta 1 item' : `Faltam ${D.REAL.pendentes.length} itens`}</b><div class="small muted">${esc(D.REAL.pendentes.slice(0, 2).map((x) => x.n).join(', '))}${D.REAL.pendentes.length > 2 ? ' e outros' : ''}</div></div>${I('chevR', 24, 'class="ic chev"')}</button>` : ''}
       ${sec('Mais')}
       ${podeCat() ? `<a class="card cardlink" href="#/dinheiro/categorias"><span class="badge-ic">${I('tag')}</span><div class="grow"><b>Plano de contas</b><div class="small muted">Categorias, tipos e suas regras</div></div>${I('chevR', 24, 'class="ic chev"')}</a>` : ''}
-      <a class="card cardlink" href="#/dinheiro/importar"><span class="badge-ic">${I('upload')}</span><div class="grow"><b>Open Finance e arquivo</b><div class="small muted">${fromSB() ? `Open Finance de ${fmtSync()}` : `Seus dados de ${dShort(realDate())}`}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`,
+      <a class="card cardlink" href="#/dinheiro/importar"><span class="badge-ic">${I('upload')}</span><div class="grow"><b>Open Finance e arquivo</b><div class="small muted">${fromSB() ? `Open Finance de ${fmtSync()}` : `Seus dados de ${dShort(realDate())}`}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`)}`,
   };
 }
 // Gastos por mês: os meses que vieram do Open Finance, um de cada vez, contra a média dos 6 anteriores.
@@ -2684,7 +2689,7 @@ function Ajustes() {
     html: `${backbar('ficha', 'Ficha')}${hdr('Integrações e ajustes')}
       ${sec('Integrações')}<div class="card tight">${integ.map(([ic, n, d, st, cls, link, id]) => { const inner = `<span class="badge-ic">${I(ic, 20)}</span><div class="grow"><div class="ttl">${n}</div><div class="meta" style="white-space:normal">${d}</div></div><span class="chip st-${cls}">${st}</span>`; return link ? `<a class="row"${id ? ` id="${id}"` : ''} href="#/dinheiro/sincronizar">${inner}</a>` : `<div class="row">${inner}</div>`; }).join('')}</div>
       ${sec('Você')}<div class="card"><label class="field" style="margin:0"><span>Como quer ser chamado</span><input class="input" id="aj-nome" data-in="nome" value="${esc(S.nome || '')}" autocomplete="given-name" maxlength="30"></label><p class="xs muted" style="margin-top:6px">${nvJunto() ? 'Vai para a nuvem junto com o resto.' : 'Fica neste aparelho e, depois do login, na nuvem.'}</p></div>
-      ${sec('Notificações')}<div style="margin:10px 16px"><button class="btn line block" data-act="testNotif">${I('bell', 20)} Testar notificação</button><p class="xs muted" style="margin-top:6px">Os lembretes automáticos ainda não existem: por enquanto, só o teste e o número de missões no ícone. No iPhone, funciona com o Painel na Tela de Início.</p></div>
+      ${sec('Notificações')}${pushCard()}<div style="margin:10px 16px"><button class="btn ghost block" data-act="testNotif">${I('bell', 20)} Notificação só neste aparelho</button><p class="xs muted" style="margin-top:6px">Mostra uma notificação local, sem o servidor. Com a permissão, o ícone também mostra quantas missões faltam hoje.</p></div>
       ${sec('Aparência')}<div class="card"><div class="seg" role="group" aria-label="Tema">${[['system', 'Sistema'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button aria-pressed="${S.theme === k}" data-act="theme" data-arg="${k}">${l}</button>`).join('')}</div></div>
       ${sec('Pausa')}<div class="card tight"><div class="row"><div class="grow"><div class="ttl">Modo Pausa</div><div class="meta" style="white-space:normal">Doente ou viajando: congela a Chama e tira os dias da consistência.</div></div><button class="switch" role="switch" aria-checked="${S.pausa}" data-act="pausa" aria-label="Modo Pausa"></button></div></div>
       ${sec('Dados e privacidade')}<div class="card tight">
@@ -2714,11 +2719,194 @@ function Onboarding() {
       <div class="foot">${ios && !standalone ? `<button class="btn block" data-act="onbDone">Concluir e abrir pelo ícone</button><button class="btn ghost block" data-act="onbDone">Continuar no Safari por enquanto</button>` : `<button class="btn block" data-act="onbNext">${standalone ? 'Continuar' : 'Já fiz isso'}</button><button class="btn ghost block" data-act="onbNext">Depois</button>`}</div>`;
   } else {
     const canNotify = 'Notification' in window;
-    body = `<div class="big-ic">${I('bell', 40)}</div><h1 tabindex="-1">Notificações</h1><p class="lead">Com a permissão, o ícone do Painel mostra quantas missões faltam hoje. Lembretes automáticos ainda não existem.</p>
+    body = `<div class="big-ic">${I('bell', 40)}</div><h1 tabindex="-1">Notificações</h1><p class="lead">Com a permissão, o ícone do Painel mostra quantas missões faltam hoje e, com a sua conta, chega o lembrete do Mandarim às 21h.</p>
       ${canNotify ? '' : '<p class="small muted" style="margin-top:14px">Este navegador não mostra notificações. No iPhone, elas funcionam no app instalado na Tela de Início.</p>'}
       <div class="foot">${canNotify ? `<button class="btn block" data-act="enableNotif">Permitir</button><button class="btn ghost block" data-act="onbDone">Agora não</button>` : '<button class="btn block" data-act="onbDone">Concluir</button>'}</div>`;
   }
   return { title: 'Boas-vindas', chrome: 'bare', html: `<div class="onb">${dots}${body}</div>` };
+}
+
+// ---------- Mandarim ----------
+// Estudo diário: minutos por método, Anki (revisões e palavras novas), fase pelas palavras que você sabe, marcos.
+// Os dados ficam no lastSets (mandarim.js explica as chaves) e vão para a nuvem como os treinos seus.
+const zhHoje = () => (isoOk(S.day) ? S.day : D.iso(diaNow()));
+const zhRes = () => ZH.resumo(S.lastSets, zhHoje());
+const zhDia = () => ZH.diaValido(S.lastSets[ZH.K_DIA + zhHoje()]);
+function zhPutDia(x) {
+  // XP uma vez por nível no dia (o nível premiado vai junto para a nuvem: o outro aparelho não paga de novo).
+  // O nível conta só o foco: a escuta nas brechas soma horas, mas não sobe o dia.
+  const mi = ZH.foco(x), nv = ZH.NIVEIS.filter((n) => mi >= n.min);
+  const ganhos = nv.slice(x.xp || 0);
+  if (nv.length > (x.xp || 0)) x.xp = nv.length;
+  S.lastSets[ZH.K_DIA + zhHoje()] = ZH.paraGuardar(x);
+  save();
+  ganhos.forEach((n, i) => setTimeout(() => addXP(n.xp, `Mandarim: dia ${n.nome.toLowerCase()}`), i * 700));
+}
+const hTot = (min) => (min < 60 ? `${min} min` : `${n1(min / 60).replace(',0', '')} h`);
+const zhPct = (v) => Math.round(v * 100);
+function zhBarraDia(R) {
+  // Barra até o Turbo (60 min) com marcas no Mínimo e no Padrão.
+  const top = ZH.NIVEIS[2].min, v = Math.min(1, R.minHoje / top) * 100;
+  const marca = (n) => `<span class="zmark${R.minHoje >= n.min ? ' ok' : ''}" style="left:${(n.min / top) * 100}%"><i></i><small>${n.nome}</small></span>`;
+  return `<div class="zbar" role="img" aria-label="${R.minHoje} minutos hoje. Mínimo ${ZH.NIVEIS[0].min}, Padrão ${ZH.NIVEIS[1].min}, Turbo ${top}.">${bar(v, R.nivelHoje ? 'var(--primary)' : 'var(--a-foc)', 'lg')}${ZH.NIVEIS.map(marca).join('')}</div>`;
+}
+function zhFalta(R) {
+  const prox = ZH.NIVEIS.find((n) => R.minHoje < n.min);
+  if (!prox) return 'Dia turbo. Excelente.';
+  const meta = R.meta;
+  if (R.minHoje >= meta.min) return `Meta do dia (${meta.nome}) batida. Faltam ${prox.min - R.minHoje} min para o ${prox.nome}, se quiser.`;
+  return `Faltam ${prox.min - R.minHoje} min para o ${prox.nome}${prox.id === 'min' ? ': só ele já mantém a sequência' : ''}.`;
+}
+const zhMetRow = (m, x) => {
+  const v = x.m[m.id] || 0;
+  return `<div class="row zrow"><span class="badge-ic" style="color:${ZH.GRUPOS[m.g].cor}">${I(m.ic, 20)}</span><div class="grow"><div class="ttl">${m.nome}</div><div class="meta">${m.dica}</div></div>
+    <div class="zstep"><button class="iconbtn" data-act="zMin" data-arg="${m.id}:-5" aria-label="Tirar 5 minutos de ${m.nome}"${v ? '' : ' aria-disabled="true"'}>${I('minus', 20)}</button><b class="num" aria-live="polite">${v}<small> min</small></b><button class="iconbtn" data-act="zMin" data-arg="${m.id}:5" aria-label="Somar 5 minutos em ${m.nome}, agora ${v}">${I('plus', 20)}</button></div></div>`;
+};
+function Mandarim() {
+  const R = zhRes(), x = R.hoje, F = R.fase, cfgOk = !!R.cfg.ini, MF = METODOS_FASE(F, R);
+  const mes = zhHoje().slice(0, 7), grav = ZH.feito(S.lastSets[ZH.K_GRAV + mes]).f;
+  // Hoje
+  const nvChip = R.nivelHoje ? `<span class="chip p right">${I('check')} ${R.nivelHoje.nome}</span>` : `<span class="chip right">meta: ${R.meta.nome.toLowerCase()}</span>`;
+  const hoje = `<section class="card" aria-labelledby="zh-hoje"><div class="row-flex"><h3 id="zh-hoje">Hoje</h3>${nvChip}</div>
+    <div class="row-flex" style="margin-top:6px;align-items:baseline"><span class="big">${R.minHoje}</span><span class="muted">min de foco</span>${R.brechaHoje ? `<span class="small muted right num">+ ${hTot(R.brechaHoje)} nas brechas</span>` : ''}</div>
+    ${zhBarraDia(R)}<p class="small muted" style="margin-top:22px">${zhFalta(R)}</p>
+    ${MF.map((m) => zhMetRow(m, x)).join('')}
+    <details class="zmais"><summary class="small">Outros métodos</summary>${ZH.METODOS.filter((m) => !MF.includes(m)).map((m) => zhMetRow(m, x)).join('')}</details></section>`;
+  // Anki
+  const anki = `<section class="card" aria-labelledby="zh-anki"><div class="row-flex"><h3 id="zh-anki">Anki de hoje</h3><span class="chip right num">${R.rev7} revisões em 7 dias</span></div>
+    <div class="zgrid"><label class="field" style="margin:0"><span>Revisões feitas</span><input class="input num" id="zh-rev" data-in="zhrev" inputmode="numeric" value="${x.rev || ''}" placeholder="0"></label>
+    <label class="field" style="margin:0"><span>Palavras novas</span><input class="input num" id="zh-nov" data-in="zhnov" inputmode="numeric" value="${x.nov || ''}" placeholder="0"></label></div>
+    <div id="zh-cota">${zhCota(F, x, R.ankiPesado)}</div>
+    <p class="xs muted" style="margin-top:10px">Os números vêm da tela inicial do Anki. Cada palavra nova com imagem mental e uma frase de exemplo.</p></section>`;
+  // Progresso
+  const pp = R.proxPal, ph = R.proxH, horas = R.totMin / 60;
+  const faseIni = F.n === 0 ? 0 : F.de, faseFim = F.n === 0 ? 50 : F.ate;
+  const prog = `<section class="card" aria-labelledby="zh-prog"><h3 id="zh-prog">Progresso</h3>
+    ${zhLinha('Palavras que você sabe', `${fmtInt(R.pal)}${pp ? ` / ${fmtInt(pp[0])}${pp[1] ? ` · ${pp[1]}` : ''}` : ''}`, pp ? (R.pal / pp[0]) * 100 : 100, 'var(--a-for)')}
+    ${zhLinha('Horas de estudo', `${n1(horas).replace(',0', '')}${ph ? ` / ${ph} h` : ' h'}`, ph ? (horas / ph) * 100 : 100, 'var(--info)')}
+    ${zhLinha(`Fase ${F.n} · ${F.nome}`, F.n === 0 ? `dia ${Math.min(R.desde + 1, 7)} de 7` : `${fmtInt(R.pal)} de ${fmtInt(faseFim)} palavras`, F.n === 0 ? ((R.desde + 1) / 7) * 100 : ((R.pal - faseIni) / (faseFim - faseIni)) * 100, 'var(--a-foc)')}
+    ${R.alvoH ? `<p class="small muted" style="margin-top:12px">${zhRitmo(R)}</p>` : ''}
+    <div class="kpis"><div class="kpi"><span>Sequência</span><b>${diasTxt(R.seq)}</b></div><div class="kpi"><span>Dias estudados</span><b>${R.diasEst}</b></div><div class="kpi"><span>Começou</span><b>${dShort(dayAt(R.ini))}</b></div></div></section>`;
+  // Consistência
+  const cls = (u) => (u.antes ? 'antes' : u.nv ? u.nv.id : u.d === zhHoje() ? 'hoje' : 'nada');
+  const cons = `<section class="card" aria-labelledby="zh-cons"><div class="row-flex"><h3 id="zh-cons">Últimos 14 dias</h3></div>
+    <div class="zdias">${R.ult.map((u) => `<div class="${cls(u)}" title="${dShort(dayAt(u.d))}: ${u.min} min"><i></i><small>${wd(dayAt(u.d)).slice(0, 1)}</small></div>`).join('')}</div>
+    <p class="sr">${R.ult.filter((u) => !u.antes).map((u) => `${dShort(dayAt(u.d))}: ${u.min} minutos`).join('; ')}</p>
+    <div class="legend"><span><i style="--c:var(--surface-2);height:8px"></i>nada</span><span><i style="--c:color-mix(in srgb, var(--primary) 35%, var(--surface));height:8px"></i>mínimo</span><span><i style="--c:color-mix(in srgb, var(--primary) 70%, var(--surface));height:8px"></i>padrão</span><span><i style="--c:var(--primary);height:8px"></i>turbo</span></div>
+    <p class="small" style="margin-top:10px">${R.ontemFalhou && !R.nivelHoje ? '<b>Ontem ficou sem estudo: hoje é o dia de não falhar duas vezes.</b> 10 minutos bastam.' : R.duplas ? `Dois dias seguidos sem estudo ${R.duplas === 1 ? 'uma vez' : `${R.duplas} vezes`} nos últimos 30 dias. A regra é nunca falhar dois seguidos.` : 'Nenhuma falta dupla nos últimos 30 dias. É isso que importa, mais que a sequência perfeita.'}</p></section>`;
+  // Métodos: divisão dos últimos 7 dias contra o alvo da fase
+  const G = Object.keys(ZH.GRUPOS).filter((g) => F.alvo[g] || R.g7[g]);
+  const met = `<section class="card" aria-labelledby="zh-met"><div class="row-flex"><h3 id="zh-met">Métodos em 7 dias</h3><span class="chip right num">${hTot(R.m7)}</span></div>
+    ${R.m7 ? G.map((g) => { const real = R.g7[g] / R.m7, alvo = F.alvo[g] || 0; return `<div style="margin-top:12px"><div class="row-flex small"><span class="grow b">${ZH.GRUPOS[g].nome}</span><span class="muted num">${zhPct(real)}% · ${alvo ? `alvo ${zhPct(alvo)}%` : 'bloco extra'}</span></div><div class="zalvo">${bar(real * 100, ZH.GRUPOS[g].cor)}${alvo ? `<i style="left:${zhPct(alvo)}%" aria-hidden="true"></i>` : ''}</div></div>`; }).join('') : '<p class="small muted" style="margin-top:8px">Registre os minutos de hoje para ver a divisão entre vocabulário, input e fala.</p>'}
+    ${R.m7 ? `<p class="small muted" style="margin-top:10px">${zhConselho(R)}</p>` : ''}
+    ${R.b7 ? `<p class="small muted" style="margin-top:8px">Mais ${hTot(R.b7)} de escuta nas brechas, fora da divisão do foco.</p>` : ''}
+    ${Object.keys(R.porMetodo).length ? `<details class="zmais"><summary class="small">Total por método desde o início</summary><table class="bp" style="margin-top:8px">${ZH.METODOS.filter((m) => R.porMetodo[m.id]).map((m) => `<tr><td>${m.nome}</td><td class="num">${hTot(R.porMetodo[m.id])}</td></tr>`).join('')}<tr><td>Palavras novas no Anki</td><td class="num">${fmtInt(R.totNov)}</td></tr></table></details>` : ''}</section>`;
+  // Fase: o que fazer agora, o que falta para avançar, os materiais dela e a cultura da semana
+  const fase = `<section class="card soft" aria-labelledby="zh-fase"><div class="row-flex">${I('target')}<h3 id="zh-fase">Fase ${F.n}: ${F.nome}</h3></div><ul class="zlist">${F.faz.map((t) => `<li>${t}</li>`).join('')}</ul>${zhAvancar(R, horas)}</section>
+    ${zhMateriais(F)}${zhCultura(R)}`;
+  // Marcos e gravação do mês
+  const marcos = `<section class="card" aria-labelledby="zh-marcos"><h3 id="zh-marcos">Marcos</h3>
+    <div class="zchips">${ZH.MARCOS_PAL.map(([n, l]) => `<span class="chip${R.pal >= n ? ' p' : ''}">${R.pal >= n ? I('check') : ''}${fmtInt(n)} palavras${l ? ` · ${l}` : ''}</span>`).join('')}</div>
+    <div class="zchips">${ZH.MARCOS_H.map((n) => `<span class="chip${horas >= n ? ' p' : ''}">${horas >= n ? I('check') : ''}${n} h</span>`).join('')}</div>
+    <button class="row" data-act="zGrav" aria-pressed="${grav}"><span class="badge-ic${grav ? ' p' : ''}">${I(grav ? 'check' : 'clock', 20)}</span><div class="grow"><div class="ttl">Gravação de ${monLong(dayAt(zhHoje()))}</div><div class="meta" style="white-space:normal">${grav ? 'Feita. Compare com as anteriores: é o melhor remédio contra a sensação de estagnação.' : '1 minuto falando sobre o seu dia, gravado no celular. Mesmo tema todo mês. Vale 15 XP.'}</div></div></button></section>`;
+  const dicas = `${sec('Para não esquecer')}<div class="card"><ul class="zlist">
+    <li>Nenhuma palavra sem imagem: componentes + significado + som + tom numa cena absurda.</li>
+    <li>Toda palavra entra com uma frase de exemplo e áudio. Leia a frase em voz alta na revisão.</li>
+    <li>Recuperar vale mais que reconhecer: veja em português e diga o chinês inteiro antes de virar o cartão.</li>
+    <li>Errou? Refaça a imagem, não repita o cartão 10 vezes. Caiu 3 vezes, recrie do zero.</li>
+    <li>Fala em rajadas: 3 a 5 vezes por dia, 1 a 2 minutos narrando o que está fazendo.</li></ul></div>`;
+  return {
+    title: 'Mandarim',
+    html: `${backbar('aprendizado', 'Aprendizado')}${hdr('Mandarim 中文', `Fase ${F.n} · ${F.nome} · dia ${R.desde + 1}`, `<button class="iconbtn" data-act="zCfg" aria-label="Ajustes do mandarim">${I('sliders')}</button>`)}
+      ${cfgOk ? '' : `<div class="card soft"><p class="small"><b>Primeira vez?</b> Diga quando começou e quantas palavras já sabe, para a fase e as barras ficarem certas.</p><button class="btn sm line" style="margin-top:10px" data-act="zCfg">Ajustar</button></div>`}
+      ${hoje}${anki}${prog}${cons}${met}${fase}${marcos}${dicas}${zhLembrete()}`,
+  };
+}
+// Aprendizado: um cartão por tema de estudo. Hoje só o Mandarim; um tema novo entra em TEMAS com a sua tela.
+const TEMAS = [
+  { id: 'mandarim', nome: 'Mandarim', sub: '中文', resumo: () => { const R = zhRes(), m = R.meta, okM = R.minHoje >= m.min; return { hoje: `${R.minHoje}/${m.min} min hoje`, v: (R.minHoje / m.min) * 100, ok: okM, linhas: [`Fase ${R.fase.n} · ${R.fase.nome}`, `${fmtInt(R.pal)} palavras · ${n1(R.totMin / 60).replace(',0', '')} h`, `Sequência de ${diasTxt(R.seq)}`] }; } },
+];
+function Aprendizado() {
+  return {
+    title: 'Aprendizado',
+    html: `${hdr('Aprendizado', 'Um pouco todo dia, um tema por vez')}
+      ${TEMAS.map((t) => { const r = t.resumo(); return `<a class="card cardlink ztema" href="#/aprendizado/${t.id}"><span class="badge-ic${r.ok ? ' p' : ''}">${r.ok ? I('check') : `<b class="zhan">${esc(t.sub.slice(0, 1))}</b>`}</span><div class="grow"><div class="row-flex"><b class="grow">${esc(t.nome)} <span class="muted">${esc(t.sub)}</span></b><span class="small muted num">${r.hoje}</span></div>${bar(r.v, r.ok ? 'var(--primary)' : 'var(--a-foc)')}<div class="small muted" style="margin-top:6px">${r.linhas.map(esc).join(' · ')}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`; }).join('')}
+      <div class="card soft"><p class="small"><b>Prioridade: mandarim.</b> A aba foi feita para receber outros temas depois (outro idioma, um curso, leitura), cada um com as suas barras e a mesma regra de nunca falhar dois dias seguidos.</p></div>`,
+  };
+}
+// Os métodos que a fase usa ficam à vista; os outros, em "Outros métodos". Na fase 1, os tons seguem até a 6ª semana.
+const FASE_MET = { 0: ['pron', 'audio', 'brecha'], 1: ['anki', 'novos', 'audio', 'brecha'], 2: ['anki', 'novos', 'audio', 'brecha', 'leitura', 'fala'], 3: ['anki', 'novos', 'audio', 'brecha', 'leitura', 'video', 'fala'], 4: ['anki', 'audio', 'brecha', 'leitura', 'video', 'fala'] };
+const METODOS_FASE = (F, R) => ZH.METODOS.filter((m) => FASE_MET[F.n].includes(m.id) || (m.id === 'pron' && F.n === 1 && R && R.desde < 42));
+// Cartão do Mandarim na tela Hoje: minutos do dia contra a meta, fase e sequência.
+function zhHojeCard() {
+  const R = zhRes(), m = R.meta, ok = R.minHoje >= m.min;
+  const sub = R.ontemFalhou && !R.nivelHoje ? 'Ontem ficou sem estudo: 10 min hoje mantêm a regra' : `Fase ${R.fase.n} · ${R.fase.nome} · sequência de ${diasTxt(R.seq)}`;
+  return `<a class="card cardlink zhoje" href="#/aprendizado/mandarim" aria-label="Mandarim: ${R.minHoje} de ${m.min} minutos hoje. ${esc(sub)}"><span class="badge-ic${ok ? ' p' : ''}">${ok ? I('check') : '<b class="zhan">中</b>'}</span><div class="grow"><div class="row-flex"><b class="grow">Mandarim</b><span class="small muted num">${R.minHoje}/${m.min} min</span></div>${bar((R.minHoje / m.min) * 100, ok ? 'var(--primary)' : 'var(--a-foc)')}<div class="small muted" style="margin-top:4px">${esc(sub)}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`;
+}
+// Prazo até o próximo marco de horas (100, 500, 1.000 h), no ritmo dos últimos 30 dias.
+const prazoTxt = (d) => (d < 60 ? `~${Math.max(1, Math.round(d / 7))} ${Math.round(d / 7) > 1 ? 'semanas' : 'semana'}` : d < 730 ? `~${Math.round(d / 30.4)} meses` : `~${n1(d / 365).replace(',0', '')} anos`);
+function zhRitmo(R) {
+  const [h, rot] = R.alvoH;
+  if (R.ritmo == null) return `Rumo a ${h} h: ${rot}. Com uma semana de registros, aparece a previsão no seu ritmo.`;
+  if (!R.eta) return `Rumo a ${h} h: ${rot}.`;
+  return `Rumo a ${h} h (${rot}): no ritmo dos últimos ${R.janela} dias, ${Math.round(R.ritmo)} min por dia com as brechas, ${prazoTxt(R.eta)}.`;
+}
+// Para avançar de fase: palavras, horas e o teste das duas escutas (este só você sabe; fica como lembrete).
+function zhAvancar(R, horas) {
+  const F = R.fase, item = (feito, txt) => `<li class="${feito ? 'ok' : ''}">${I(feito ? 'check' : 'target', 16)}<span>${txt}</span></li>`;
+  if (F.n === 0) return `<p class="small b" style="margin-top:12px">Para avançar</p><ul class="zav">${item(R.desde >= 6, `7 dias de pronúncia (dia ${Math.min(R.desde + 1, 7)} de 7)`)}${item(false, 'Ler qualquer sílaba com o tom certo e ouvir a diferença entre pà e bà')}</ul>`;
+  if (F.n === 4) return '';
+  return `<p class="small b" style="margin-top:12px">Para avançar</p><ul class="zav">${item(R.pal >= F.ate, `${fmtInt(R.pal)} de ${fmtInt(F.ate)} palavras`)}${item(horas >= F.horas, `${n1(horas).replace(',0', '')} de ${F.horas} h, com as brechas`)}${item(false, 'Teste das duas escutas: um episódio da fase seguinte, duas vezes. Na segunda, pegar a ideia geral.')}</ul>`;
+}
+function zhMateriais(F) {
+  const L = ZH.MATERIAIS[F.n] || [];
+  return `<section class="card" aria-labelledby="zh-mat"><h3 id="zh-mat">Materiais da fase</h3><dl class="zmat">${L.map((m) => `<div><dt>${esc(m.t)}</dt><dd>${esc(m.txt)}${m.yt ? ` <a class="vlink small" href="https://www.youtube.com/results?search_query=${encodeURIComponent(m.yt)}" target="_blank" rel="noopener noreferrer">${I('tv', 16)}<span>YouTube</span><span class="sr">: ${esc(m.yt)}, abre o YouTube</span></a>` : ''}</dd></div>`).join('')}</dl>
+    <p class="xs muted" style="margin-top:10px">Poucos e bons. Troque quando ficar fácil demais (sem palavra nova) ou difícil demais (falha no teste das duas escutas), nunca por tédio do método.</p></section>`;
+}
+// Cultura: a próxima festa chinesa e a missão da semana (10 XP, uma vez por semana).
+function zhCultura(R) {
+  const C = ZH.cultura(S.lastSets, zhHoje(), R.ini), f = C.festa;
+  const quando = !f ? '' : C.agora ? (f.fim ? `Feriado agora, até ${C.fimFesta}.` : 'É hoje.') : `Faltam ${diasTxt(C.emDias)}, em ${C.dataFesta}${f.calc ? ' (data calculada)' : ''}.`;
+  return `<section class="card" aria-labelledby="zh-cult"><h3 id="zh-cult">Cultura</h3>
+    ${f ? `<div class="row zrow"><span class="badge-ic" style="color:var(--danger)">${I('calendar', 20)}</span><div class="grow"><div class="ttl"><span lang="zh">${esc(f.zh)}</span> · ${esc(f.nome)}</div><div class="meta">${quando}</div></div></div>` : ''}
+    <button class="row" data-act="zCult" aria-pressed="${C.feita}"><span class="badge-ic${C.feita ? ' p' : ''}">${I(C.feita ? 'check' : 'map', 20)}</span><div class="grow"><div class="ttl">Missão da semana: ${esc(C.missao.tema)}</div><div class="meta" style="white-space:normal">${esc(C.missao.txt)}${C.feita ? '' : C.paga ? '' : ' Vale 10 XP.'}</div></div></button></section>`;
+}
+const zhLinha = (l, v, p, c) => `<div style="margin-top:12px"><div class="row-flex small"><span class="grow b">${l}</span><span class="muted num">${v}</span></div>${bar(p, c)}</div>`;
+function zhConselho(R) {
+  const F = R.fase, pior = Object.keys(F.alvo).map((g) => [g, F.alvo[g] - R.g7[g] / R.m7]).sort((a, b) => b[1] - a[1])[0];
+  if (!pior || pior[1] < 0.12) return 'A divisão está perto do alvo da fase. Siga assim.';
+  const g = pior[0];
+  return g === 'inp' ? 'Pouco input no foco: leia em voz alta as frases de exemplo junto com o áudio, ou uma história graduada. A escuta das brechas soma à parte.'
+    : g === 'voc' ? 'Pouco vocabulário: as palavras novas são o motor desta fase. 10 minutos de Anki antes de qualquer outra coisa.'
+    : g === 'fala' ? 'Pouca fala: 3 rajadas de 1 a 2 minutos narrando o dia já mudam isso. Ou 10 minutos com a IA.'
+    : 'Pouca pronúncia: 5 minutos de pares de tons por dia nesta semana.';
+}
+// Revisões e palavras novas do Anki: grava a cada tecla; a tela é redesenhada ao sair do campo.
+function zhCota(F, x, pesado) {
+  const cota = F.cota;
+  return `${cota ? `<div style="margin-top:12px"><div class="row-flex small"><span class="grow">Cota da fase: ${cota} novas por dia</span><b class="num">${x.nov} de ${cota}</b></div>${bar((x.nov / cota) * 100, x.nov > cota * 1.5 ? 'var(--danger)' : null)}</div>` : '<p class="small muted" style="margin-top:10px">Na semana de pronúncia ainda não há palavras novas: foco em tons e sons.</p>'}
+    ${pesado ? `<p class="znota">${I('info', 18)}<span><b>Anki pesado hoje.</b> Se passar de 35 a 40 min com frequência, pause as palavras novas por 3 a 5 dias e volte com metade da cota.</span></p>` : ''}
+    ${cota && x.nov > cota * 1.5 ? `<p class="znota">${I('info', 18)}<span>Acima da cota: as revisões de daqui a algumas semanas crescem junto (cerca de 10 por palavra nova).</span></p>` : ''}`;
+}
+function zhFeito(k, xp, motivo, desfeito) {
+  const r = ZH.feito(S.lastSets[k]);
+  if (r.f) { S.lastSets[k] = { f: 0, xp: 1, t: Date.now() }; save(); render(true); toast(desfeito); return; }
+  S.lastSets[k] = { f: 1, xp: 1, t: Date.now() }; save(); render(true);
+  if (!r.xp) addXP(xp, motivo);
+}
+function zhNum(el) {
+  const v = parseInt(String(el.value).replace(/\D/g, ''), 10), x = zhDia();
+  if (el.dataset.in === 'zhrev') x.rev = Number.isFinite(v) ? Math.min(v, 5000) : 0; else x.nov = Number.isFinite(v) ? Math.min(v, 500) : 0;
+  S.lastSets[ZH.K_DIA + zhHoje()] = ZH.paraGuardar(x); save();
+  const c = document.getElementById('zh-cota'); if (c) { const R = zhRes(); c.innerHTML = zhCota(R.fase, x, R.ankiPesado); }
+}
+function zhCfgSheet() {
+  const c = ZH.cfgValida(S.lastSets[ZH.K_CFG]), ini = c.ini || ZH.resumo(S.lastSets, zhHoje()).ini;
+  openSheet('Ajustes do mandarim', `<label class="field" style="margin-top:0"><span>Comecei em</span><input class="input" type="date" id="zc-ini" value="${esc(ini)}" max="${esc(zhHoje())}"></label>
+    <label class="field"><span>Palavras que eu já sabia antes de usar o Painel</span><input class="input num" id="zc-base" inputmode="numeric" value="${c.base || ''}" placeholder="0"></label>
+    <div class="field"><span id="zc-meta-l">Meta de todo dia</span><div class="seg" role="group" aria-labelledby="zc-meta-l">${ZH.NIVEIS.map((n) => `<button type="button" aria-pressed="${c.meta === n.id}" data-act="zMeta" data-arg="${n.id}">${n.nome} · ${n.min}</button>`).join('')}</div></div>
+    <p class="xs muted" style="margin-top:8px">O Mínimo (10 min de foco) é o que mantém a sequência; a escuta nas brechas soma horas, não o nível do dia. A fase muda sozinha pelas palavras (500, 1.000 e 2.000), mas só avance de verdade quando passar no teste das duas escutas.</p>
+    <button class="btn block" style="margin-top:16px" data-act="zCfgSalvar">Salvar</button>`, 'zc');
 }
 
 const ROUTES = {
@@ -2726,15 +2914,16 @@ const ROUTES = {
   'saude/treinos': Treinos, 'saude/medidas': Medidas, 'saude/dieta-plano': DietaPlano, 'saude/dieta-modelos': DietaModelos, 'saude/dieta-ref': DietaRef, 'saude/dieta-alimentos': DietaAlimentos,
   dinheiro: Dinheiro, 'dinheiro/contas': Contas, 'dinheiro/cartoes': Cartoes, 'dinheiro/patrimonio': Patrimonio, 'dinheiro/importar': Importar, 'dinheiro/sincronizar': Sincronizar,
   'dinheiro/lancamentos': Lancamentos, 'dinheiro/categorias': PlanoContas,
-  agenda: Agenda, ficha: Ficha, ajustes: Ajustes,
+  agenda: Agenda, ficha: Ficha, ajustes: Ajustes, aprendizado: Aprendizado, 'aprendizado/mandarim': Mandarim,
 };
-const TAB_OF = (r) => (r.startsWith('saude') ? 'saude' : r.startsWith('dinheiro') ? 'dinheiro' : r === 'agenda' ? 'agenda' : ['ficha', 'ajustes'].includes(r) ? 'ficha' : 'hoje');
+const TAB_OF = (r) => (r.startsWith('saude') ? 'saude' : r.startsWith('aprendizado') ? 'aprendizado' : r.startsWith('dinheiro') ? 'dinheiro' : r === 'agenda' ? 'agenda' : ['ficha', 'ajustes'].includes(r) ? 'ficha' : 'hoje');
 // Navegação lateral no computador.
 const NAV = [
   ['Hoje', [['hoje', 'Hoje', 'sun']]],
   ['Saúde', [['saude', 'Resumo', 'heart'], ['saude/treinos', 'Treino', 'dumbbell'], ['saude/exercicios', 'Exercícios', 'search'], ['saude/campanha', 'Plano de treino', 'target'], ['saude/dieta', 'Dieta de hoje', 'utensils'], ['saude/dieta-plano', 'Plano alimentar', 'note'], ['saude/dieta-alimentos', 'Alimentos', 'search'], ['saude/medidas', 'Medidas', 'scale'], ['saude/exames', 'Exames', 'flask']]],
   ['Dinheiro', [['dinheiro', 'Visão geral', 'wallet'], ['dinheiro/contas', 'Contas a pagar', 'receipt'], ['dinheiro/cartoes', 'Cartões e faturas', 'card'], ['dinheiro/patrimonio', 'Patrimônio', 'pie'], ['dinheiro/lancamentos', 'Lançamentos', 'file'], ['dinheiro/categorias', 'Plano de contas', 'tag'], ['dinheiro/sincronizar', 'Sincronizar', 'link']]],
   ['Assessor', [['agenda', 'Agenda e tarefas', 'calendar']]],
+  ['Aprendizado', [['aprendizado', 'Seus estudos', 'book'], ['aprendizado/mandarim', 'Mandarim', 'globe']]],
   ['Personagem', [['ficha', 'Ficha do personagem', 'shield'], ['ajustes', 'Integrações e ajustes', 'sliders']]],
 ];
 
@@ -3034,7 +3223,7 @@ function examSheet(n) {
     <p class="xs muted" style="margin-top:10px">Referência do laboratório de cada data. Não é diagnóstico.</p>`, 'exs');
 }
 function quickAdd() {
-  const items = [['openCheckin', 'Check-in', 'scale'], ['nav:saude/treino', 'Treino', 'dumbbell'], ['nav:saude/dieta', 'Refeição', 'utensils'], ['expense', 'Gasto', 'wallet'], ['task', 'Tarefa ou nota', 'note'], ['nav:dinheiro/contas', 'Contas', 'receipt']];
+  const items = [['openCheckin', 'Check-in', 'scale'], ['nav:saude/treino', 'Treino', 'dumbbell'], ['nav:saude/dieta', 'Refeição', 'utensils'], ['expense', 'Gasto', 'wallet'], ['task', 'Tarefa ou nota', 'note'], ['nav:dinheiro/contas', 'Contas', 'receipt'], ['nav:aprendizado/mandarim', 'Mandarim', 'book']];
   openSheet('Registrar', `<div class="qa">${items.map(([a, l, ic]) => `<button data-act="qa" data-arg="${a}">${I(ic)}<span>${l}</span></button>`).join('')}</div>`, 'qa');
 }
 const radios = (label, id, opts, sel, labels = {}, icons = {}) => `<div class="field"><span id="${id}">${label}</span><div class="picks" role="radiogroup" aria-labelledby="${id}">${opts.map((c) => `<button type="button" class="pick${icons[c] ? ' wic' : ''}" role="radio" aria-checked="${c === sel}" tabindex="${c === sel ? 0 : -1}" data-act="radio" data-arg="${esc(c)}" data-val="${esc(c)}">${icons[c] ? I(icons[c], 18) : ''}${esc(labels[c] || c)}</button>`).join('')}</div></div>`;
@@ -3069,6 +3258,7 @@ function confirmSheet(title, text, yes, yesArg, no = 'Continuar') {
 // ---------- Ações ----------
 const newId = (p) => `${p}${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
 const A = {
+  registrar: () => quickAdd(),
   sbSync: () => syncNow(true),
   sbResend: () => { if (!resendWait()) sbSend(LG.email, true); },
   sbOtherEmail: () => { if (LG.busy) return; LG.step = 'email'; LG.msg = ''; LG.note = ''; LG.code = ''; SB.clearPending(); render(true, '#sb-email'); },
@@ -3130,6 +3320,23 @@ const A = {
   atRun: () => { AT.pend = Date.now(); },
   onbRestore: () => { S.onboarded = true; S.onbStep = 0; save(); go('#/dinheiro/sincronizar', true); },
   closeSheet: () => closeSheet(),
+  // Mandarim
+  zMin: (arg) => {
+    const [m, d] = String(arg).split(':'), x = ZH.comMinutos(S.lastSets[ZH.K_DIA + zhHoje()], m, Number(d) || 0);
+    zhPutDia(x); render(true);
+  },
+  // Gravação do mês e missão da semana: desmarcar guarda que o XP já foi pago, para marcar de novo não pagar outra vez.
+  zGrav: () => zhFeito(ZH.K_GRAV + zhHoje().slice(0, 7), 15, 'Gravação do mês', 'Gravação desmarcada'),
+  zCult: () => zhFeito(ZH.cultura(S.lastSets, zhHoje()).k, 10, 'Missão de cultura', 'Missão desmarcada'),
+  zCfg: () => zhCfgSheet(),
+  zMeta: (id, t) => { t.closest('.seg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === t))); },
+  zCfgSalvar: () => {
+    const ini = document.getElementById('zc-ini')?.value, base = parseInt(document.getElementById('zc-base')?.value || '0', 10);
+    const meta = sheetRoot.querySelector('[data-act="zMeta"][aria-pressed="true"]')?.dataset.arg;
+    if (!isoOk(ini) || ini > zhHoje()) { toast('Escolha uma data até hoje.'); return; }
+    S.lastSets[ZH.K_CFG] = { ...ZH.cfgValida({ ini, base: Number.isFinite(base) ? base : 0, meta }), t: Date.now() };
+    save(); closeSheet(); render(true); toast('Ajustes salvos');
+  },
   closeSheetNav: (_, el, e) => { const href = el?.getAttribute?.('href'); if (href) { e.preventDefault(); navFromSheet(href); } else closeSheet(true, false); },
   back: (_, el, e) => { e.preventDefault(); history.back(); },
   quest: (k) => {
@@ -3588,7 +3795,10 @@ const A = {
   },
   pausa: () => { S.pausa = !S.pausa; save(); toast(S.pausa ? `${I('pause', 18)} Modo Pausa ligado. A Chama fica congelada e os dias saem da consistência.` : 'Modo Pausa desligado'); render(true); },
   testNotif: () => testNotif(),
-  enableNotif: async () => { await testNotif(true); A.onbDone(); },
+  pushAtivar: () => pushAtivar(),
+  pushDesativar: () => pushDesativar(),
+  pushTestar: () => pushTestar(),
+  enableNotif: async () => { await testNotif(true); if (SB.session() && Notification.permission === 'granted') pushAtivar(true); A.onbDone(); },
   restartOnb: () => { S.onbStep = 0; save(); location.hash = '#/onboarding'; },
   pendentes: () => pendentesSheet(),
   realClear: () => { if (!confirm('Apagar os seus dados de dinheiro deste aparelho? O arquivo no seu computador continua lá.')) return; try { localStorage.removeItem(REALK); } catch { /* nada a apagar */ } if (!nvEntrou()) { S.paid = {}; S.paidAmt = {}; S.paidAt = {}; save(); } location.reload(); },
@@ -3702,8 +3912,105 @@ async function testNotif(fromOnb) {
   let p = Notification.permission;
   if (p === 'default') { try { p = await Notification.requestPermission(); } catch { p = 'denied'; } }
   if (p !== 'granted') { toast(fromOnb ? 'Tudo bem. Dá para ativar depois em Ajustes.' : 'Permissão negada. Ative nas configurações do navegador.', '', 3600); return; }
-  const opts = { body: 'Notificação de teste do Painel. Os lembretes automáticos ainda não existem.', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'teste' };
+  const opts = { body: 'Notificação de teste do Painel, só neste aparelho.', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'teste' };
   try { const reg = await navigator.serviceWorker?.getRegistration(); if (reg) await reg.showNotification('Painel', opts); else new Notification('Painel', opts); toast(`${I('bell', 18)} Notificação enviada`); } catch { toast('Não foi possível mostrar a notificação aqui.'); }
+}
+
+// ---------- Lembretes por push ----------
+// No Mandarim: um atalho para ativar o lembrete das 21h, enquanto ele não está ativo neste aparelho.
+function zhLembrete() {
+  if (!PUSH) { pushLer(); return ''; }
+  if (PUSH.st === 'ativo' || PUSH.st === 'sem-suporte') return '';
+  return `${sec('Lembrete')}<a class="card cardlink" href="#/ajustes"><span class="badge-ic p">${I('bell', 20)}</span><div class="grow"><b>Aviso às 21h</b><div class="small muted">${PUSH.st === 'instalar' ? 'Com o Painel na Tela de Início, o iPhone te lembra se o dia ainda não teve os 10 min.' : 'Ative em Ajustes: se o dia ainda não teve os 10 min de foco, o iPhone te lembra.'}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`;
+}
+// O servidor (função lembretes, às 21h) manda o aviso do Mandarim para os aparelhos inscritos. No iPhone só funciona
+// com o Painel aberto pelo ícone da Tela de Início (iOS 16.4 ou mais novo), e a permissão sai de um toque.
+// PUSH.st: 'sem-suporte' | 'instalar' | 'sem-login' | 'negado' | 'inativo' | 'ativo' | 'sem-banco'.
+let PUSH = null, pushBusy = false;
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+const pushPode = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const deB64u = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));
+async function pushSub() { try { const reg = await navigator.serviceWorker.getRegistration(); return reg ? await reg.pushManager.getSubscription() : null; } catch { return null; } }
+async function pushLer() {
+  let st;
+  if (!pushPode()) st = IOS && !STANDALONE ? 'instalar' : 'sem-suporte';
+  else if (!SB.session()) st = 'sem-login';
+  else if (Notification.permission === 'denied') st = 'negado';
+  else st = Notification.permission === 'granted' && (await pushSub()) ? 'ativo' : 'inativo';
+  const mudou = !PUSH || PUSH.st !== st;
+  PUSH = { ...(PUSH || {}), st };
+  if (mudou && ['ajustes', 'aprendizado/mandarim'].includes(current())) setTimeout(() => render(true), 0); // nunca de dentro de um render
+  return st;
+}
+const pushErro = (e) => (e && e.code === 'offline' ? 'Sem internet agora. Tente de novo com conexão.'
+  : e && /push_chave|push_salvar|PGRST202|http_404/.test(`${e.code} ${e.message}`) ? 'O banco ainda não tem os lembretes: falta colar o SQL da versão 0.13.0 no Supabase.'
+  : e && e.code === 'nao_e_dono' ? 'Só a conta dona ativa os lembretes.' : 'Não deu para ativar agora. Tente de novo em instantes.');
+// Ativar: a permissão primeiro (o iPhone só pergunta dentro do toque), depois a chave do banco e a inscrição.
+async function pushAtivar(quieto) {
+  if (pushBusy) return; pushBusy = true;
+  try {
+    if (!pushPode()) { if (!quieto) toast(IOS ? 'No iPhone, abra o Painel pelo ícone da Tela de Início para ativar.' : 'Este navegador não recebe push.', '', 4200); return; }
+    let p = Notification.permission;
+    if (p === 'default') { try { p = await Notification.requestPermission(); } catch { p = 'denied'; } }
+    if (p !== 'granted') { if (!quieto) toast('Sem a permissão de notificações, o lembrete não chega.', '', 4200); return; }
+    if (!SB.session()) { if (!quieto) toast('Entre na sua conta para ativar os lembretes.', '', 4200); return; }
+    const chave = await SB.pushChave();
+    if (!chave) throw Object.assign(new Error('sem chave'), { code: 'push_chave' });
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    const k = deB64u(chave);
+    const mesma = sub && sub.options && sub.options.applicationServerKey && new Uint8Array(sub.options.applicationServerKey).every((x, i) => x === k[i]);
+    if (sub && !mesma) { try { await sub.unsubscribe(); } catch { /* troca de chave */ } sub = null; }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k });
+    await SB.pushSalvar(sub.toJSON(), aparelhoNome());
+    try { localStorage.setItem('painel-push-visto', D.iso(diaNow())); } catch { /* modo privado */ }
+    PUSH = { st: 'ativo' };
+    if (!quieto) toast(`${I('bell', 18)} Lembretes ativos neste aparelho`);
+  } catch (e) { if (!quieto) toast(pushErro(e), 'warn', 6000); }
+  finally { pushBusy = false; await pushLer(); render(true); }
+}
+async function pushDesativar() {
+  if (pushBusy) return; pushBusy = true;
+  try {
+    const sub = await pushSub();
+    if (sub) { const ep = sub.endpoint; await sub.unsubscribe(); try { await SB.pushApagar(ep); } catch { /* o servidor apaga quando o envio falhar */ } }
+    toast('Lembretes desligados neste aparelho');
+  } catch { toast('Não deu para desligar agora.', 'warn'); }
+  finally { pushBusy = false; await pushLer(); render(true); }
+}
+async function pushTestar() {
+  if (pushBusy) return; pushBusy = true; render(true);
+  try {
+    const r = await SB.pushTeste();
+    toast(r && r.enviados ? `${I('bell', 18)} Enviado para ${r.enviados === 1 ? '1 aparelho' : `${r.enviados} aparelhos`}. Chega em segundos.` : 'Nenhum aparelho recebeu. Ative de novo neste aparelho.', r && r.enviados ? '' : 'warn', 5200);
+  } catch (e) { toast(e && /http_404|NOT_FOUND/.test(`${e.code}`) ? 'A função lembretes ainda não está no Supabase.' : pushErro(e), 'warn', 6000); }
+  finally { pushBusy = false; render(true); }
+}
+// Uma vez por dia, com a permissão dada, renova a inscrição no banco (o navegador pode trocar o endereço).
+async function pushRenovar() {
+  try {
+    if (!pushPode() || Notification.permission !== 'granted' || !SB.session()) return;
+    const hoje = D.iso(diaNow()); if (localStorage.getItem('painel-push-visto') === hoje) return;
+    const sub = await pushSub(); if (!sub) return;
+    await SB.pushSalvar(sub.toJSON(), aparelhoNome()); localStorage.setItem('painel-push-visto', hoje);
+  } catch { /* tenta amanhã */ }
+}
+function pushCard() {
+  if (!PUSH) { pushLer(); return '<div class="card"><p class="small muted" style="margin:0">Conferindo os lembretes…</p></div>'; }
+  if (!pushBusy) pushLer(); // login, permissão ou inscrição podem ter mudado: redesenha só se mudou
+  const st = PUSH.st, chip = { ativo: ['Ativo', 'pago'], inativo: ['Desligado', 'avencer'], negado: ['Bloqueado', 'atrasado'] }[st];
+  const msg = {
+    instalar: 'No iPhone, os lembretes só chegam com o Painel na Tela de Início. Adicione pelo Safari (Compartilhar → Adicionar à Tela de Início) e abra pelo ícone.',
+    'sem-suporte': 'Este navegador não recebe push. No iPhone, use o Painel instalado na Tela de Início.',
+    'sem-login': 'Entre na sua conta (Sincronizar) para ativar: o servidor precisa saber para onde mandar.',
+    negado: IOS ? 'As notificações do Painel estão bloqueadas. Libere em Ajustes do iPhone → Notificações → Painel.' : 'As notificações estão bloqueadas para este site. Libere nas configurações do navegador.',
+  }[st];
+  const bt = st === 'ativo'
+    ? `<div class="btnrow wrap"><button class="btn line sm" data-act="pushTestar"${pushBusy ? ' aria-disabled="true"' : ''}>${I('bell', 18)} Testar agora</button><button class="btn ghost sm" data-act="pushDesativar">Desligar aqui</button></div>`
+    : st === 'inativo' ? `<button class="btn block" style="margin-top:12px" data-act="pushAtivar"${pushBusy ? ' aria-disabled="true"' : ''}>${I('bell', 20)} Ativar lembretes</button>`
+    : st === 'sem-login' ? '<a class="btn line block" style="margin-top:12px" href="#/dinheiro/sincronizar">Entrar</a>' : '';
+  return `<div class="card"><div class="row-flex"><span class="badge-ic p">${I('bell', 20)}</span><div class="grow"><b>Lembrete do Mandarim</b><div class="small muted">Às 21h, se você ainda não fez os 10 min de foco do dia. Com o dia de ontem em branco, o aviso vem mais forte.</div></div>${chip ? `<span class="chip st-${chip[1]}">${chip[0]}</span>` : ''}</div>
+    ${msg ? `<p class="small muted" style="margin-top:10px">${msg}</p>` : ''}${bt}</div>`;
 }
 
 function parseInbox(txt) {
@@ -3747,6 +4054,7 @@ document.addEventListener('input', (e) => {
   const el = e.target.closest('[data-in]'); if (!el) return;
   if (el.dataset.in === 'sbcode') { LG.code = el.value; return; }
   if (el.dataset.in === 'sbemail') { LG.email = el.value; return; }
+  if (el.dataset.in === 'zhrev' || el.dataset.in === 'zhnov') { zhNum(el); return; }
   if (el.dataset.in === 'nome') { S.nome = el.value.trim().slice(0, 30); save(); return; }
   if (el.dataset.in === 'weight') { pesoRasc = el.value; return; }
   if (el.dataset.in === 'setkg' || el.dataset.in === 'setreps') setVal(el);
@@ -3876,10 +4184,10 @@ window.addEventListener('resize', fitRestbar);
 
 
 // ---------- Render ----------
-const VERSION = '0.11.1';
+const VERSION = '0.13.0';
 function current() { const h = location.hash.replace(/^#\/?/, ''); return ROUTES[h] ? h : 'hoje'; }
-const TOP = ['hoje', 'saude', 'dinheiro', 'agenda', 'ficha'];
-const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
+const TOP = ['hoje', 'saude', 'dinheiro', 'aprendizado', 'agenda', 'ficha'];
+const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
 let lastRoute = null, curTab = 'hoje', shownIdx = null;
 function render(keep, focusSel) {
   aplicarDieta(); aplicarB3();
@@ -3910,6 +4218,7 @@ function render(keep, focusSel) {
   main.innerHTML = scr.html;
   app.classList.toggle('focus', scr.chrome === 'focus');
   app.classList.toggle('bare', scr.chrome === 'bare');
+  app.classList.toggle('wide', !!scr.wide);
   document.title = `${scr.title} · Painel`;
   document.querySelectorAll('.tab').forEach((a) => { if (a.dataset.tab === curTab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   fitRestbar();
@@ -3930,8 +4239,15 @@ function renderChrome() {
   const side = document.querySelector('.side');
   if (!side) return;
   const sfk = side.contains(document.activeElement) ? focusKey(document.activeElement) : null;
+  // A seção aberta mostra as subtelas; as outras ficam numa linha só, para a lateral caber na tela sem rolar.
+  const tab = TAB_OF(r);
   side.innerHTML = `<div class="brand"><img src="icons/icon-192.png" alt="">Painel</div>
-    ${NAV.map(([g, items]) => `<h2>${g}</h2><nav aria-label="${g}">${items.map(([k, l, ic]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ''}>${I(ic, 18)}${l}</a>`).join('')}</nav>`).join('')}`;
+    <button class="btn block side-add" data-act="registrar" aria-haspopup="dialog">${I('plus', 20)}Registrar</button>
+    ${NAV.map(([g, items]) => {
+      if (items.length === 1) { const [k, l, ic] = items[0]; return `<nav aria-label="${g}"><a class="grp" href="#/${k}" ${k === r ? 'aria-current="page"' : ''}>${I(ic, 18)}${l}</a></nav>`; }
+      if (!items.some(([k]) => TAB_OF(k) === tab)) { const [k, , ic] = items[0]; return `<nav aria-label="${g}"><a class="grp" href="#/${k}">${I(ic, 18)}${g}</a></nav>`; }
+      return `<h2>${g}</h2><nav aria-label="${g}">${items.map(([k, l, ic]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ''}>${I(ic, 18)}${l}</a>`).join('')}</nav>`;
+    }).join('')}`;
   if (sfk) side.querySelector(sfk)?.focus({ preventScroll: true });
 }
 const darkMQ = matchMedia('(prefers-color-scheme: dark)');
@@ -4012,6 +4328,7 @@ else if (!hashLogin && !SB.session() && SB.pending() && current() === 'hoje') go
 if (pruneReal()) save();
 render(false);
 renderChrome();
+pushRenovar();
 if (!checkDay()) nvPuxar(0); // com a nuvem e o dia velho, checkDay lê a nuvem antes de virar
 if (hashLogin && hashLogin !== 'ok') {
   // Com sessão, o aviso não cabe no formulário de login (que não aparece): vai num aviso passageiro.

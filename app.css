@@ -68,13 +68,9 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   body { background: var(--stage); }
   .device { max-width: 480px; margin: 0 auto; box-shadow: var(--shadow); }
 }
-@media (min-width: 1040px) {
-  body { background: var(--stage); }
-  .stage { display: grid; grid-template-columns: 250px 390px; gap: 28px; justify-content: center; align-items: start; padding: 28px 20px; }
-  .side { display: block; position: sticky; top: 28px; max-height: calc(100vh - 56px); overflow: auto; }
-  .device { position: sticky; top: 28px; width: 390px; height: min(844px, calc(100vh - 56px)); border-radius: 44px; box-shadow: 0 0 0 10px #1B211C, 0 30px 80px rgb(0 0 0 / .28); overflow: hidden; }
-  .app { height: 100%; }
-}
+/* Duas colunas no computador; no celular é como se o invólucro não existisse. */
+.cols { display: contents; }
+.cols > div { display: contents; }
 .side h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; font-weight: 700; }
 .side .brand { display: flex; gap: 10px; align-items: center; font-weight: 750; font-size: 18px; }
 .side .brand img { width: 32px; height: 32px; border-radius: 9px; }
@@ -291,9 +287,9 @@ button.kpi .chev { position: absolute; right: 10px; top: 12px; color: var(--mute
 .restbar .btn.go { background: var(--primary); color: var(--on-primary); }
 
 /* ---------- Tab bar, botão Registrar, folhas, avisos ---------- */
-.tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--tab-h) + var(--safe-b)); padding-bottom: var(--safe-b); padding-left: var(--safe-l); padding-right: var(--safe-r); display: grid; grid-template-columns: repeat(5, 1fr); background: color-mix(in srgb, var(--surface) 94%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid var(--line); z-index: 20; }
+.tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--tab-h) + var(--safe-b)); padding-bottom: var(--safe-b); padding-left: var(--safe-l); padding-right: var(--safe-r); display: grid; grid-template-columns: repeat(6, 1fr); background: color-mix(in srgb, var(--surface) 94%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid var(--line); z-index: 20; }
 .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 650; color: var(--muted); text-decoration: none; min-height: 48px; }
-.tab .pill { width: 56px; height: 30px; border-radius: 999px; display: grid; place-items: center; transition: background .15s; }
+.tab .pill { width: min(56px, calc(100% - 8px)); height: 30px; border-radius: 999px; display: grid; place-items: center; transition: background .15s; }
 .tab[aria-current="page"] { color: var(--primary); }
 .tab[aria-current="page"] .pill { background: var(--primary-soft); }
 .fab { position: absolute; right: calc(16px + var(--safe-r)); bottom: calc(var(--tab-h) + var(--safe-b) + 14px); min-height: 56px; padding: 0 20px 0 16px; border-radius: 18px; background: var(--primary); color: var(--on-primary); border: 0; font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 8px; box-shadow: var(--shadow); z-index: 21; }
@@ -522,3 +518,83 @@ details summary { cursor: pointer; min-height: 32px; display: flex; align-items:
 .kpis.k4 { grid-template-columns: repeat(2, 1fr); }
 .mesbar { display: flex; align-items: center; gap: 4px; margin: 8px 16px 0; }
 .mesbar b { flex: 1; text-align: center; }
+
+/* Mandarim */
+.zbar { position: relative; margin-top: 10px; }
+.zmark { position: absolute; top: -3px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.zmark i { width: 2px; height: 18px; background: var(--muted); border-radius: 1px; }
+.zmark.ok i { background: var(--primary); }
+.zmark small { font-size: 11px; color: var(--muted); margin-top: 1px; white-space: nowrap; }
+.zmark:last-child { transform: translateX(-100%); align-items: flex-end; }
+.zrow { gap: 10px; }
+.zrow .meta { white-space: normal; }
+.zstep { display: flex; align-items: center; gap: 0; flex: none; }
+.zstep .iconbtn { width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid var(--control); }
+.zstep b { min-width: 46px; text-align: center; font-size: 17px; font-weight: 750; line-height: 1.1; }
+.zstep b small { display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
+.zmais { margin-top: 6px; }
+.zmais summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; color: var(--primary); }
+.zgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.znota { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+.znota .ic { flex: none; margin-top: 1px; color: var(--a-foc); }
+.zav { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; font-size: 14px; line-height: 1.35; }
+.zav li { display: flex; gap: 8px; align-items: flex-start; color: var(--muted); }
+.zav li .ic { flex: none; margin-top: 2px; }
+.zav li.ok { color: var(--ink); }
+.zav li.ok .ic { color: var(--primary); }
+.zmat { margin: 8px 0 0; display: grid; gap: 10px; }
+.zmat > div { display: grid; gap: 2px; }
+.zmat dt { font-size: 13px; font-weight: 700; color: var(--muted); }
+.zmat dd { margin: 0; font-size: 15px; line-height: 1.4; }
+.zmat .vlink { margin-left: 4px; white-space: nowrap; }
+.zdias { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; margin-top: 12px; }
+.zdias > div { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.zdias i { width: 100%; max-width: 22px; aspect-ratio: 1; border-radius: 6px; background: var(--surface-2); }
+.zdias .min i { background: color-mix(in srgb, var(--primary) 35%, var(--surface)); }
+.zdias .pad i { background: color-mix(in srgb, var(--primary) 70%, var(--surface)); }
+.zdias .turbo i { background: var(--primary); }
+.zdias .hoje i { box-shadow: inset 0 0 0 1.5px var(--primary); }
+.zdias .antes { opacity: .35; }
+.zdias small { font-size: 10px; color: var(--muted); }
+.zalvo { position: relative; }
+.zalvo > i { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--ink); border-radius: 1px; transform: translateX(-1px); }
+.zlist { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 15px; line-height: 1.4; }
+.zchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.zhoje .grow { min-width: 0; }
+.zhan { font-size: 20px; font-weight: 700; color: var(--a-foc); }
+
+/* Computador: app em tela cheia, a lateral é a navegação (sem a barra de abas) e o conteúdo fica numa coluna
+   de leitura no meio; telas de resumo abrem em duas colunas (.cols). Sem moldura de celular. */
+@media (min-width: 1040px) {
+  body { background: var(--bg); }
+  .stage { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+  .side { display: block; position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: auto; padding: 22px 14px 28px; background: var(--surface); border-right: 1px solid var(--line); }
+  .device { height: 100vh; height: 100dvh; }
+  .app { height: 100%; }
+  .tabbar { display: none; }
+  .main { --col: 760px; padding-left: max(24px, calc((100% - var(--col)) / 2)); padding-right: max(24px, calc((100% - var(--col)) / 2)); padding-bottom: 120px; scroll-padding-bottom: 96px; }
+  .app.focus .main, .app.bare .main { padding-bottom: 120px; }
+  .app.wide .main { --col: 1120px; }
+  .hdr { padding-top: 28px; }
+  .backbar { padding-top: 14px; }
+  .fab { display: none; } /* Registrar fica no topo da lateral */
+  .side .brand { margin: 0 6px 14px; }
+  .side-add { margin-bottom: 8px; }
+  .side h2 { margin: 16px 10px 4px; }
+  .side nav a { min-height: 38px; }
+  .side nav a.grp { font-weight: 600; margin-top: 4px; }
+  .subnav { gap: 8px; }
+  .subnav a { flex: 0 0 auto; padding: 0 12px; }
+  .upd { bottom: 28px; left: 50%; right: auto; width: min(560px, calc(100% - 48px)); translate: -50% 0; }
+  .toasts { left: auto; right: 24px; top: 20px; width: min(420px, calc(100% - 48px)); }
+  /* Folhas viram um painel no meio, sem ocupar a largura toda. */
+  .sheet { left: 50%; right: auto; width: min(600px, calc(100% - 48px)); translate: -50% 0; max-height: min(88%, 860px); }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 8px; align-items: start; }
+  .cols > div { display: block; min-width: 0; }
+  .cols > div > .sec:first-child { margin-top: 10px; }
+}
+@media (min-width: 1040px) and (max-width: 1279px) {
+  .cols, .cols > div { display: contents; }
+  .app.wide .main { --col: 760px; }
+  .cols > div > .sec:first-child { margin-top: 22px; }
+}

@@ -225,6 +225,13 @@ export const novoToken = () => rpc('atalho_novo_token');
 export const fin = (fn, args) => rpc(fn, args);
 export const ATALHO_URL = `${SB_URL}/functions/v1/atalho`;
 
+// Lembretes por push: a chave pública do servidor vem do banco; cada aparelho guarda a sua inscrição.
+// O teste pede à função lembretes um push de verdade para os aparelhos inscritos (só o dono).
+export const pushChave = () => rpc('push_chave');
+export const pushSalvar = (sub, aparelho) => rpc('push_salvar', { p_sub: sub, p_aparelho: aparelho || null });
+export const pushApagar = (endpoint) => rpc('push_apagar', { p_endpoint: endpoint });
+export const pushTeste = async () => call('/functions/v1/lembretes', { body: { tipo: 'teste' }, token: await accessToken(), timeout: 30000 });
+
 // Sai deste aparelho. A sessão daqui é apagada na hora (fechar o app logo depois não a deixa salva); depois o
 // Supabase encerra a sessão lá, com um token renovado antes se o atual já venceu. Devolve 'ok', 'sem-rede' ou
 // 'erro' (o Supabase não confirmou o fim da sessão lá).
