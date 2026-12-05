@@ -2731,7 +2731,8 @@ const zhRes = () => ZH.resumo(S.lastSets, zhHoje());
 const zhDia = () => ZH.diaValido(S.lastSets[ZH.K_DIA + zhHoje()]);
 function zhPutDia(x) {
   // XP uma vez por nível no dia (o nível premiado vai junto para a nuvem: o outro aparelho não paga de novo).
-  const mi = ZH.minutos(x), nv = ZH.NIVEIS.filter((n) => mi >= n.min);
+  // O nível conta só o foco: a escuta nas brechas soma horas, mas não sobe o dia.
+  const mi = ZH.foco(x), nv = ZH.NIVEIS.filter((n) => mi >= n.min);
   const ganhos = nv.slice(x.xp || 0);
   if (nv.length > (x.xp || 0)) x.xp = nv.length;
   S.lastSets[ZH.K_DIA + zhHoje()] = ZH.paraGuardar(x);
@@ -2759,15 +2760,15 @@ const zhMetRow = (m, x) => {
     <div class="zstep"><button class="iconbtn" data-act="zMin" data-arg="${m.id}:-5" aria-label="Tirar 5 minutos de ${m.nome}"${v ? '' : ' aria-disabled="true"'}>${I('minus', 20)}</button><b class="num" aria-live="polite">${v}<small> min</small></b><button class="iconbtn" data-act="zMin" data-arg="${m.id}:5" aria-label="Somar 5 minutos em ${m.nome}, agora ${v}">${I('plus', 20)}</button></div></div>`;
 };
 function Mandarim() {
-  const R = zhRes(), x = R.hoje, F = R.fase, cfgOk = !!R.cfg.ini;
-  const mes = zhHoje().slice(0, 7), grav = !!S.lastSets[ZH.K_GRAV + mes];
+  const R = zhRes(), x = R.hoje, F = R.fase, cfgOk = !!R.cfg.ini, MF = METODOS_FASE(F, R);
+  const mes = zhHoje().slice(0, 7), grav = ZH.feito(S.lastSets[ZH.K_GRAV + mes]).f;
   // Hoje
   const nvChip = R.nivelHoje ? `<span class="chip p right">${I('check')} ${R.nivelHoje.nome}</span>` : `<span class="chip right">meta: ${R.meta.nome.toLowerCase()}</span>`;
   const hoje = `<section class="card" aria-labelledby="zh-hoje"><div class="row-flex"><h3 id="zh-hoje">Hoje</h3>${nvChip}</div>
-    <div class="row-flex" style="margin-top:6px;align-items:baseline"><span class="big">${R.minHoje}</span><span class="muted">min</span></div>
+    <div class="row-flex" style="margin-top:6px;align-items:baseline"><span class="big">${R.minHoje}</span><span class="muted">min de foco</span>${R.brechaHoje ? `<span class="small muted right num">+ ${hTot(R.brechaHoje)} nas brechas</span>` : ''}</div>
     ${zhBarraDia(R)}<p class="small muted" style="margin-top:22px">${zhFalta(R)}</p>
-    ${METODOS_FASE(F).map((m) => zhMetRow(m, x)).join('')}
-    <details class="zmais"><summary class="small">Outros métodos</summary>${ZH.METODOS.filter((m) => !METODOS_FASE(F).includes(m)).map((m) => zhMetRow(m, x)).join('')}</details></section>`;
+    ${MF.map((m) => zhMetRow(m, x)).join('')}
+    <details class="zmais"><summary class="small">Outros métodos</summary>${ZH.METODOS.filter((m) => !MF.includes(m)).map((m) => zhMetRow(m, x)).join('')}</details></section>`;
   // Anki
   const anki = `<section class="card" aria-labelledby="zh-anki"><div class="row-flex"><h3 id="zh-anki">Anki de hoje</h3><span class="chip right num">${R.rev7} revisões em 7 dias</span></div>
     <div class="zgrid"><label class="field" style="margin:0"><span>Revisões feitas</span><input class="input num" id="zh-rev" data-in="zhrev" inputmode="numeric" value="${x.rev || ''}" placeholder="0"></label>
@@ -2781,6 +2782,7 @@ function Mandarim() {
     ${zhLinha('Palavras que você sabe', `${fmtInt(R.pal)}${pp ? ` / ${fmtInt(pp[0])}${pp[1] ? ` · ${pp[1]}` : ''}` : ''}`, pp ? (R.pal / pp[0]) * 100 : 100, 'var(--a-for)')}
     ${zhLinha('Horas de estudo', `${n1(horas).replace(',0', '')}${ph ? ` / ${ph} h` : ' h'}`, ph ? (horas / ph) * 100 : 100, 'var(--info)')}
     ${zhLinha(`Fase ${F.n} · ${F.nome}`, F.n === 0 ? `dia ${Math.min(R.desde + 1, 7)} de 7` : `${fmtInt(R.pal)} de ${fmtInt(faseFim)} palavras`, F.n === 0 ? ((R.desde + 1) / 7) * 100 : ((R.pal - faseIni) / (faseFim - faseIni)) * 100, 'var(--a-foc)')}
+    ${R.alvoH ? `<p class="small muted" style="margin-top:12px">${zhRitmo(R)}</p>` : ''}
     <div class="kpis"><div class="kpi"><span>Sequência</span><b>${diasTxt(R.seq)}</b></div><div class="kpi"><span>Dias estudados</span><b>${R.diasEst}</b></div><div class="kpi"><span>Começou</span><b>${dShort(dayAt(R.ini))}</b></div></div></section>`;
   // Consistência
   const cls = (u) => (u.antes ? 'antes' : u.nv ? u.nv.id : u.d === zhHoje() ? 'hoje' : 'nada');
@@ -2792,11 +2794,13 @@ function Mandarim() {
   // Métodos: divisão dos últimos 7 dias contra o alvo da fase
   const G = Object.keys(ZH.GRUPOS).filter((g) => F.alvo[g] || R.g7[g]);
   const met = `<section class="card" aria-labelledby="zh-met"><div class="row-flex"><h3 id="zh-met">Métodos em 7 dias</h3><span class="chip right num">${hTot(R.m7)}</span></div>
-    ${R.m7 ? G.map((g) => { const real = R.g7[g] / R.m7, alvo = F.alvo[g] || 0; return `<div style="margin-top:12px"><div class="row-flex small"><span class="grow b">${ZH.GRUPOS[g].nome}</span><span class="muted num">${zhPct(real)}% · alvo ${zhPct(alvo)}%</span></div><div class="zalvo">${bar(real * 100, ZH.GRUPOS[g].cor)}${alvo ? `<i style="left:${zhPct(alvo)}%" aria-hidden="true"></i>` : ''}</div></div>`; }).join('') : '<p class="small muted" style="margin-top:8px">Registre os minutos de hoje para ver a divisão entre vocabulário, input e fala.</p>'}
+    ${R.m7 ? G.map((g) => { const real = R.g7[g] / R.m7, alvo = F.alvo[g] || 0; return `<div style="margin-top:12px"><div class="row-flex small"><span class="grow b">${ZH.GRUPOS[g].nome}</span><span class="muted num">${zhPct(real)}% · ${alvo ? `alvo ${zhPct(alvo)}%` : 'bloco extra'}</span></div><div class="zalvo">${bar(real * 100, ZH.GRUPOS[g].cor)}${alvo ? `<i style="left:${zhPct(alvo)}%" aria-hidden="true"></i>` : ''}</div></div>`; }).join('') : '<p class="small muted" style="margin-top:8px">Registre os minutos de hoje para ver a divisão entre vocabulário, input e fala.</p>'}
     ${R.m7 ? `<p class="small muted" style="margin-top:10px">${zhConselho(R)}</p>` : ''}
+    ${R.b7 ? `<p class="small muted" style="margin-top:8px">Mais ${hTot(R.b7)} de escuta nas brechas, fora da divisão do foco.</p>` : ''}
     ${Object.keys(R.porMetodo).length ? `<details class="zmais"><summary class="small">Total por método desde o início</summary><table class="bp" style="margin-top:8px">${ZH.METODOS.filter((m) => R.porMetodo[m.id]).map((m) => `<tr><td>${m.nome}</td><td class="num">${hTot(R.porMetodo[m.id])}</td></tr>`).join('')}<tr><td>Palavras novas no Anki</td><td class="num">${fmtInt(R.totNov)}</td></tr></table></details>` : ''}</section>`;
-  // Fase: o que fazer agora
-  const fase = `<section class="card soft" aria-labelledby="zh-fase"><div class="row-flex">${I('target')}<h3 id="zh-fase">Fase ${F.n}: ${F.nome}</h3></div><ul class="zlist">${F.faz.map((t) => `<li>${t}</li>`).join('')}</ul></section>`;
+  // Fase: o que fazer agora, o que falta para avançar, os materiais dela e a cultura da semana
+  const fase = `<section class="card soft" aria-labelledby="zh-fase"><div class="row-flex">${I('target')}<h3 id="zh-fase">Fase ${F.n}: ${F.nome}</h3></div><ul class="zlist">${F.faz.map((t) => `<li>${t}</li>`).join('')}</ul>${zhAvancar(R, horas)}</section>
+    ${zhMateriais(F)}${zhCultura(R)}`;
   // Marcos e gravação do mês
   const marcos = `<section class="card" aria-labelledby="zh-marcos"><h3 id="zh-marcos">Marcos</h3>
     <div class="zchips">${ZH.MARCOS_PAL.map(([n, l]) => `<span class="chip${R.pal >= n ? ' p' : ''}">${R.pal >= n ? I('check') : ''}${fmtInt(n)} palavras${l ? ` · ${l}` : ''}</span>`).join('')}</div>
@@ -2827,21 +2831,49 @@ function Aprendizado() {
       <div class="card soft"><p class="small"><b>Prioridade: mandarim.</b> A aba foi feita para receber outros temas depois (outro idioma, um curso, leitura), cada um com as suas barras e a mesma regra de nunca falhar dois dias seguidos.</p></div>`,
   };
 }
-// Os métodos que a fase usa ficam à vista; os outros, em "Outros métodos".
-const FASE_MET = { 0: ['pron', 'audio'], 1: ['anki', 'novos', 'audio'], 2: ['anki', 'novos', 'audio', 'leitura', 'fala'], 3: ['anki', 'novos', 'audio', 'leitura', 'video', 'fala'], 4: ['anki', 'audio', 'leitura', 'video', 'fala'] };
-const METODOS_FASE = (F) => ZH.METODOS.filter((m) => FASE_MET[F.n].includes(m.id));
+// Os métodos que a fase usa ficam à vista; os outros, em "Outros métodos". Na fase 1, os tons seguem até a 6ª semana.
+const FASE_MET = { 0: ['pron', 'audio', 'brecha'], 1: ['anki', 'novos', 'audio', 'brecha'], 2: ['anki', 'novos', 'audio', 'brecha', 'leitura', 'fala'], 3: ['anki', 'novos', 'audio', 'brecha', 'leitura', 'video', 'fala'], 4: ['anki', 'audio', 'brecha', 'leitura', 'video', 'fala'] };
+const METODOS_FASE = (F, R) => ZH.METODOS.filter((m) => FASE_MET[F.n].includes(m.id) || (m.id === 'pron' && F.n === 1 && R && R.desde < 42));
 // Cartão do Mandarim na tela Hoje: minutos do dia contra a meta, fase e sequência.
 function zhHojeCard() {
   const R = zhRes(), m = R.meta, ok = R.minHoje >= m.min;
   const sub = R.ontemFalhou && !R.nivelHoje ? 'Ontem ficou sem estudo: 10 min hoje mantêm a regra' : `Fase ${R.fase.n} · ${R.fase.nome} · sequência de ${diasTxt(R.seq)}`;
   return `<a class="card cardlink zhoje" href="#/aprendizado/mandarim" aria-label="Mandarim: ${R.minHoje} de ${m.min} minutos hoje. ${esc(sub)}"><span class="badge-ic${ok ? ' p' : ''}">${ok ? I('check') : '<b class="zhan">中</b>'}</span><div class="grow"><div class="row-flex"><b class="grow">Mandarim</b><span class="small muted num">${R.minHoje}/${m.min} min</span></div>${bar((R.minHoje / m.min) * 100, ok ? 'var(--primary)' : 'var(--a-foc)')}<div class="small muted" style="margin-top:4px">${esc(sub)}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`;
 }
+// Prazo até o próximo marco de horas (100, 500, 1.000 h), no ritmo dos últimos 30 dias.
+const prazoTxt = (d) => (d < 60 ? `~${Math.max(1, Math.round(d / 7))} ${Math.round(d / 7) > 1 ? 'semanas' : 'semana'}` : d < 730 ? `~${Math.round(d / 30.4)} meses` : `~${n1(d / 365).replace(',0', '')} anos`);
+function zhRitmo(R) {
+  const [h, rot] = R.alvoH;
+  if (R.ritmo == null) return `Rumo a ${h} h: ${rot}. Com uma semana de registros, aparece a previsão no seu ritmo.`;
+  if (!R.eta) return `Rumo a ${h} h: ${rot}.`;
+  return `Rumo a ${h} h (${rot}): no ritmo dos últimos ${R.janela} dias, ${Math.round(R.ritmo)} min por dia com as brechas, ${prazoTxt(R.eta)}.`;
+}
+// Para avançar de fase: palavras, horas e o teste das duas escutas (este só você sabe; fica como lembrete).
+function zhAvancar(R, horas) {
+  const F = R.fase, item = (feito, txt) => `<li class="${feito ? 'ok' : ''}">${I(feito ? 'check' : 'target', 16)}<span>${txt}</span></li>`;
+  if (F.n === 0) return `<p class="small b" style="margin-top:12px">Para avançar</p><ul class="zav">${item(R.desde >= 6, `7 dias de pronúncia (dia ${Math.min(R.desde + 1, 7)} de 7)`)}${item(false, 'Ler qualquer sílaba com o tom certo e ouvir a diferença entre pà e bà')}</ul>`;
+  if (F.n === 4) return '';
+  return `<p class="small b" style="margin-top:12px">Para avançar</p><ul class="zav">${item(R.pal >= F.ate, `${fmtInt(R.pal)} de ${fmtInt(F.ate)} palavras`)}${item(horas >= F.horas, `${n1(horas).replace(',0', '')} de ${F.horas} h, com as brechas`)}${item(false, 'Teste das duas escutas: um episódio da fase seguinte, duas vezes. Na segunda, pegar a ideia geral.')}</ul>`;
+}
+function zhMateriais(F) {
+  const L = ZH.MATERIAIS[F.n] || [];
+  return `<section class="card" aria-labelledby="zh-mat"><h3 id="zh-mat">Materiais da fase</h3><dl class="zmat">${L.map((m) => `<div><dt>${esc(m.t)}</dt><dd>${esc(m.txt)}${m.yt ? ` <a class="vlink small" href="https://www.youtube.com/results?search_query=${encodeURIComponent(m.yt)}" target="_blank" rel="noopener noreferrer">${I('tv', 16)}<span>YouTube</span><span class="sr">: ${esc(m.yt)}, abre o YouTube</span></a>` : ''}</dd></div>`).join('')}</dl>
+    <p class="xs muted" style="margin-top:10px">Poucos e bons. Troque quando ficar fácil demais (sem palavra nova) ou difícil demais (falha no teste das duas escutas), nunca por tédio do método.</p></section>`;
+}
+// Cultura: a próxima festa chinesa e a missão da semana (10 XP, uma vez por semana).
+function zhCultura(R) {
+  const C = ZH.cultura(S.lastSets, zhHoje(), R.ini), f = C.festa;
+  const quando = !f ? '' : C.agora ? (f.fim ? `Feriado agora, até ${C.fimFesta}.` : 'É hoje.') : `Faltam ${diasTxt(C.emDias)}, em ${C.dataFesta}${f.calc ? ' (data calculada)' : ''}.`;
+  return `<section class="card" aria-labelledby="zh-cult"><h3 id="zh-cult">Cultura</h3>
+    ${f ? `<div class="row zrow"><span class="badge-ic" style="color:var(--danger)">${I('calendar', 20)}</span><div class="grow"><div class="ttl"><span lang="zh">${esc(f.zh)}</span> · ${esc(f.nome)}</div><div class="meta">${quando}</div></div></div>` : ''}
+    <button class="row" data-act="zCult" aria-pressed="${C.feita}"><span class="badge-ic${C.feita ? ' p' : ''}">${I(C.feita ? 'check' : 'map', 20)}</span><div class="grow"><div class="ttl">Missão da semana: ${esc(C.missao.tema)}</div><div class="meta" style="white-space:normal">${esc(C.missao.txt)}${C.feita ? '' : C.paga ? '' : ' Vale 10 XP.'}</div></div></button></section>`;
+}
 const zhLinha = (l, v, p, c) => `<div style="margin-top:12px"><div class="row-flex small"><span class="grow b">${l}</span><span class="muted num">${v}</span></div>${bar(p, c)}</div>`;
 function zhConselho(R) {
   const F = R.fase, pior = Object.keys(F.alvo).map((g) => [g, F.alvo[g] - R.g7[g] / R.m7]).sort((a, b) => b[1] - a[1])[0];
   if (!pior || pior[1] < 0.12) return 'A divisão está perto do alvo da fase. Siga assim.';
   const g = pior[0];
-  return g === 'inp' ? 'Pouco input: ponha o áudio de ouvir e repetir no cardio ou no caminho. Conta como tempo de estudo.'
+  return g === 'inp' ? 'Pouco input no foco: leia em voz alta as frases de exemplo junto com o áudio, ou uma história graduada. A escuta das brechas soma à parte.'
     : g === 'voc' ? 'Pouco vocabulário: as palavras novas são o motor desta fase. 10 minutos de Anki antes de qualquer outra coisa.'
     : g === 'fala' ? 'Pouca fala: 3 rajadas de 1 a 2 minutos narrando o dia já mudam isso. Ou 10 minutos com a IA.'
     : 'Pouca pronúncia: 5 minutos de pares de tons por dia nesta semana.';
@@ -2852,6 +2884,12 @@ function zhCota(F, x, pesado) {
   return `${cota ? `<div style="margin-top:12px"><div class="row-flex small"><span class="grow">Cota da fase: ${cota} novas por dia</span><b class="num">${x.nov} de ${cota}</b></div>${bar((x.nov / cota) * 100, x.nov > cota * 1.5 ? 'var(--danger)' : null)}</div>` : '<p class="small muted" style="margin-top:10px">Na semana de pronúncia ainda não há palavras novas: foco em tons e sons.</p>'}
     ${pesado ? `<p class="znota">${I('info', 18)}<span><b>Anki pesado hoje.</b> Se passar de 35 a 40 min com frequência, pause as palavras novas por 3 a 5 dias e volte com metade da cota.</span></p>` : ''}
     ${cota && x.nov > cota * 1.5 ? `<p class="znota">${I('info', 18)}<span>Acima da cota: as revisões de daqui a algumas semanas crescem junto (cerca de 10 por palavra nova).</span></p>` : ''}`;
+}
+function zhFeito(k, xp, motivo, desfeito) {
+  const r = ZH.feito(S.lastSets[k]);
+  if (r.f) { S.lastSets[k] = { f: 0, xp: 1, t: Date.now() }; save(); render(true); toast(desfeito); return; }
+  S.lastSets[k] = { f: 1, xp: 1, t: Date.now() }; save(); render(true);
+  if (!r.xp) addXP(xp, motivo);
 }
 function zhNum(el) {
   const v = parseInt(String(el.value).replace(/\D/g, ''), 10), x = zhDia();
@@ -2864,7 +2902,7 @@ function zhCfgSheet() {
   openSheet('Ajustes do mandarim', `<label class="field" style="margin-top:0"><span>Comecei em</span><input class="input" type="date" id="zc-ini" value="${esc(ini)}" max="${esc(zhHoje())}"></label>
     <label class="field"><span>Palavras que eu já sabia antes de usar o Painel</span><input class="input num" id="zc-base" inputmode="numeric" value="${c.base || ''}" placeholder="0"></label>
     <div class="field"><span id="zc-meta-l">Meta de todo dia</span><div class="seg" role="group" aria-labelledby="zc-meta-l">${ZH.NIVEIS.map((n) => `<button type="button" aria-pressed="${c.meta === n.id}" data-act="zMeta" data-arg="${n.id}">${n.nome} · ${n.min}</button>`).join('')}</div></div>
-    <p class="xs muted" style="margin-top:8px">O Mínimo (10 min) é o que mantém a sequência. A fase muda sozinha pelas palavras: 500, 1.000 e 2.000.</p>
+    <p class="xs muted" style="margin-top:8px">O Mínimo (10 min de foco) é o que mantém a sequência; a escuta nas brechas soma horas, não o nível do dia. A fase muda sozinha pelas palavras (500, 1.000 e 2.000), mas só avance de verdade quando passar no teste das duas escutas.</p>
     <button class="btn block" style="margin-top:16px" data-act="zCfgSalvar">Salvar</button>`, 'zc');
 }
 
@@ -3283,11 +3321,9 @@ const A = {
     const [m, d] = String(arg).split(':'), x = ZH.comMinutos(S.lastSets[ZH.K_DIA + zhHoje()], m, Number(d) || 0);
     zhPutDia(x); render(true);
   },
-  zGrav: () => {
-    const k = ZH.K_GRAV + zhHoje().slice(0, 7);
-    if (S.lastSets[k]) { delete S.lastSets[k]; save(); render(true); toast('Gravação desmarcada'); return; }
-    S.lastSets[k] = { t: Date.now() }; save(); render(true); addXP(15, 'Gravação do mês');
-  },
+  // Gravação do mês e missão da semana: desmarcar guarda que o XP já foi pago, para marcar de novo não pagar outra vez.
+  zGrav: () => zhFeito(ZH.K_GRAV + zhHoje().slice(0, 7), 15, 'Gravação do mês', 'Gravação desmarcada'),
+  zCult: () => zhFeito(ZH.cultura(S.lastSets, zhHoje()).k, 10, 'Missão de cultura', 'Missão desmarcada'),
   zCfg: () => zhCfgSheet(),
   zMeta: (id, t) => { t.closest('.seg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === t))); },
   zCfgSalvar: () => {

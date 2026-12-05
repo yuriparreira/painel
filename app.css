@@ -541,6 +541,16 @@ details summary { cursor: pointer; min-height: 32px; display: flex; align-items:
 .zgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
 .znota { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
 .znota .ic { flex: none; margin-top: 1px; color: var(--a-foc); }
+.zav { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; font-size: 14px; line-height: 1.35; }
+.zav li { display: flex; gap: 8px; align-items: flex-start; color: var(--muted); }
+.zav li .ic { flex: none; margin-top: 2px; }
+.zav li.ok { color: var(--ink); }
+.zav li.ok .ic { color: var(--primary); }
+.zmat { margin: 8px 0 0; display: grid; gap: 10px; }
+.zmat > div { display: grid; gap: 2px; }
+.zmat dt { font-size: 13px; font-weight: 700; color: var(--muted); }
+.zmat dd { margin: 0; font-size: 15px; line-height: 1.4; }
+.zmat .vlink { margin-left: 4px; white-space: nowrap; }
 .zdias { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; margin-top: 12px; }
 .zdias > div { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .zdias i { width: 100%; max-width: 22px; aspect-ratio: 1; border-radius: 6px; background: var(--surface-2); }
