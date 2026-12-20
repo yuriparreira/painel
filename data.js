@@ -301,7 +301,8 @@ function gastosDe(R, ref) {
 // Os meses com gastos, do mais novo para o mais velho (o mês corrente é parcial; mês que ainda não chegou fica de fora).
 export const mesesGastos = () => (REAL ? Object.keys(gastosPorMesDe(REAL)).filter((m) => /^\d{4}-\d{2}$/.test(m)).sort().reverse() : []);
 export const gastosMes = (m) => (REAL && m && gastosPorMesDe(REAL)[m] ? gastosDe(REAL, m) : null);
-export const mesPadrao = () => { const L = mesesGastos(); return (REAL && L.find((m) => m < REAL.geradoEm.slice(0, 7))) || L[0] || null; };
+// O mês que a tela abre: o atual (parcial, até hoje); sem gastos nele ainda, o mais recente que tem.
+export const mesPadrao = (agora = new Date()) => { const L = mesesGastos(), m = iso(agora).slice(0, 7); return L.includes(m) ? m : L[0] || null; };
 // Lançamentos repetidos: mesmo dia, valor, descrição e conta (o banco às vezes manda o mesmo lançamento duas vezes).
 export function repetidos(T = (REAL && REAL.transacoes) || []) {
   const n = new Map(), k = (x) => `${x.d}|${Number(x.v).toFixed(2)}|${String(x.desc || '').trim().toUpperCase()}|${x.conta || x.cn || ''}`;
@@ -325,8 +326,8 @@ export function useReal(R) {
     const prox = fa && fm && fa.vence > fm.vence && fa.v != null && !fa.pagoEm ? { v: fa.v } : { v: k.usado || 0, deUso: true };
     return { n: k.n, limite: k.limite, vence: k.vence, faturas: { fechada: { v: last ? last.v : 0, st: 'Paga' }, aberta: { v: aberta }, proxima: prox }, real: { ...k, pagamentos: p } };
   });
-  // Gastos do último mês fechado (o padrão da tela; os outros meses vêm de gastosMes).
-  const meses = Object.keys(gastosPorMesDe(R)).sort(), ref = meses.filter((m) => m < R.geradoEm.slice(0, 7)).pop() || meses[meses.length - 1];
+  // Gastos do mês atual (o padrão da tela; os outros meses vêm de gastosMes).
+  const meses = Object.keys(gastosPorMesDe(R)).sort(), mAgora = iso(new Date()).slice(0, 7), ref = meses.includes(mAgora) ? mAgora : meses[meses.length - 1];
   const G0 = ref ? gastosDe(R, ref) : null;
   const cats = G0 ? G0.cats : [], catsTitle = G0 ? G0.title : 'Gastos · ainda sem lançamentos', catsRest = G0 ? G0.rest : 0;
   const caixinha = R.caixinha ? Math.max(0, r2(R.caixinha.aplicado - R.caixinha.resgatado)) : 0;
