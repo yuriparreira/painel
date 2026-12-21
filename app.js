@@ -847,7 +847,7 @@ function monitor() {
   if (D.REAL) { const M = money(); tiles.push({ nome: M.livre < 0 ? 'Falta' : 'Livre', ic: 'wallet', v: brl0(Math.abs(M.livre)).replace('R$ ', 'R$\u00a0'), un: '', cor: M.livre < 0 ? 'var(--danger)' : 'var(--p-din)', href: '#/dinheiro', d: '', fx: null, q: `até ${dShort(M.payday)}`, money: true }); }
   if (!tiles.length) return '';
   const g = (x) => (x.fx ? `<span class="gauge" style="--c:${x.cor}" aria-hidden="true"><i style="bottom:${x.fx.de}%;top:${100 - x.fx.ate}%"></i><em style="bottom:calc((100% - 16px) * ${(x.fx.pos / 100).toFixed(2)})"></em></span>` : `<span class="gauge" style="--c:${x.cor}" aria-hidden="true"><i style="bottom:30%;top:30%"></i></span>`);
-  return `${sec('Monitor', '<a href="#/saude">Saúde</a>')}<div class="monitor">${tiles.map((x) => `<a class="mtile${x.money ? ' din' : ''}" href="${x.href}" aria-label="${x.nome}: ${x.v}${x.un ? ' ' + x.un : ''}${x.q ? `, ${x.q}` : ''}${x.fx ? `. Média de 30 dias: ${fmtInt(x.fx.mean)}` : ''}"><span class="c"><span class="h">${I(x.ic, 18)}${x.nome}</span><span class="v num">${x.v}${x.un ? `<small>${x.un}</small>` : ''}</span>${x.d || (x.q ? `<span class="q">${x.q}</span>` : '')}</span>${g(x)}</a>`).join('')}</div>`;
+  return `${sec('Monitor', `<span class="sec-r">${atalhoEm().saude ? ahSync() : ''}<a href="#/saude">Saúde</a></span>`)}<div class="monitor">${tiles.map((x) => `<a class="mtile${x.money ? ' din' : ''}" href="${x.href}" aria-label="${x.nome}: ${x.v}${x.un ? ' ' + x.un : ''}${x.q ? `, ${x.q}` : ''}${x.fx ? `. Média de 30 dias: ${fmtInt(x.fx.mean)}` : ''}"><span class="c"><span class="h">${I(x.ic, 18)}${x.nome}</span><span class="v num">${x.v}${x.un ? `<small>${x.un}</small>` : ''}</span>${x.d || (x.q ? `<span class="q">${x.q}</span>` : '')}</span>${g(x)}</a>`).join('')}</div>`;
 }
 function prontSheet(k) {
   const P = prontidao();
@@ -1096,7 +1096,7 @@ function ahCard() {
   const ult = (k) => { for (let i = rows.length - 1; i >= 0; i--) if (fin(rows[i][k]) != null) return rows[i]; return null; };
   const quando = (r) => (r.d === S.day ? 'hoje' : r.d === D.iso(D.addDays(dayAt(S.day), -1)) ? 'ontem' : dShort(dayAt(r.d)));
   const k = (n, key, fmt) => { const r = ult(key); return `<div class="kpi"><span>${n}</span><b class="num">${r ? fmt(r[key]) : '—'}</b><small>${r ? quando(r) : 'sem dado'}</small></div>`; };
-  return `${sec('Apple Health', `<span class="small muted">${haQuanto(atalhoEm().saude || rows[rows.length - 1].ah)}</span>`)}<div class="card"><div class="kpis" style="margin-top:0">
+  return `${sec('Apple Health', ahSync(rows[rows.length - 1].ah))}<div class="card"><div class="kpis" style="margin-top:0">
     ${k('Sono', 'sono', (v) => `${n1(v)} h`)}${k('Passos', 'passos', fmtInt)}${k('Energia ativa', 'kcalAtiva', (v) => `${fmtInt(v)} kcal`)}
     ${k('Exercício', 'exMin', (v) => `${fmtInt(v)} min`)}${k('VFC', 'hrv', (v) => `${fmtInt(v)} ms`)}${k('FC de repouso', 'fc', (v) => `${fmtInt(v)} bpm`)}</div>
     <p class="xs muted" style="margin-top:8px">Pelo atalho Painel Sync do iPhone, que só lê o Saúde com o celular desbloqueado. Treinos não passam: o Corpo conta o que você marca aqui.</p></div>`;
@@ -2735,8 +2735,17 @@ function nvLinha() {
 // Atalho do iPhone: o token aparece uma vez só, na memória desta tela (nunca no armazenamento); o banco guarda o hash.
 const AT = { token: null, busy: false, err: null, pend: 0 };
 const ATALHO_NOME = 'Painel Sync';
+// Roda o atalho agora pelo app Atalhos. A entrada "agora" diz ao atalho para pular o freio de 30 minutos das
+// automações; ao voltar para o Painel, atRun busca a saúde e a agenda de novo.
+const atalhoAgora = () => `shortcuts://run-shortcut?name=${encodeURIComponent(ATALHO_NOME)}&input=text&text=agora`;
+// No topo do Monitor e do Apple Health: há quanto tempo a saúde chegou e, no iPhone, o botão de sincronizar agora.
+function ahSync(dono) {
+  const em = atalhoEm().saude || dono, ios = ehIOS();
+  if (!em && !ios) return '';
+  return `<span class="ahsync">${em ? `<span class="small muted">${haQuanto(em)}</span>` : ''}${ios ? `<a class="ahbtn" href="${atalhoAgora()}" data-act="atRun" aria-label="Sincronizar o Apple Health agora${em ? `. Última vez ${haQuanto(em)}` : ''}">${I('refresh', 18)}</a>` : ''}</span>`;
+}
 function atalhoCard() {
-  const AE = atalhoEm(), off = !navigator.onLine, ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const AE = atalhoEm(), off = !navigator.onLine, ios = ehIOS();
   const st = (n, t) => `${n}: ${t ? `recebida ${haQuanto(t)} (${dShort(new Date(t))} às ${hhmm(new Date(t))})` : 'ainda não recebida'}`;
   const tok = AT.token ? `<div class="at-tok">
       <div class="field"><span id="at-url-l">Endereço (URL), nos dois Obter Conteúdo do URL</span><div class="row-flex"><input class="input" id="at-url" readonly aria-labelledby="at-url-l" value="${esc(SB.ATALHO_URL)}" spellcheck="false"><button class="btn line" data-act="atCopy" data-arg="url" aria-label="Copiar o endereço">Copiar</button></div></div>
@@ -2744,15 +2753,16 @@ function atalhoCard() {
       <p class="xs" style="color:var(--warn);margin-top:6px">${I('lock', 14, 'style="display:inline;vertical-align:-2px"')} O token só aparece agora. Cole no atalho e não mande para ninguém: quem tem o token consegue mandar dados falsos para a sua saúde e trocar a agenda que veio do atalho. Ele não abre o resto do Painel. Se vazar, gere outro: o antigo para na hora.</p></div>` : '';
   return `<div class="card" id="at-card"><div class="row-flex"><span class="badge-ic${AE.saude || AE.agenda ? ' p' : ''}">${I('heart', 20)}</span><div class="grow"><b>Atalho do iPhone</b><div class="small muted">Apple Health e agenda do Calendário</div></div></div>
     <p class="small muted" style="margin-top:8px">${esc(st('Saúde', AE.saude))}.<br>${esc(st('Agenda', AE.agenda))}.</p>
-    <p class="small muted" style="margin-top:6px">O atalho “${ATALHO_NOME}” do app Atalhos manda sono, passos, peso, VFC, frequência de repouso, energia ativa, minutos de exercício e os eventos do Calendário (iCloud e Google). Roda sozinho quando você abre o app escolhido no iPhone, sem pagar nada. Treinos não passam.</p>
+    <p class="small muted" style="margin-top:6px">O atalho “${ATALHO_NOME}” do app Atalhos manda sono, passos, peso, VFC, frequência de repouso, energia ativa, minutos de exercício e os eventos do Calendário (iCloud e Google). Roda sozinho ao longo do dia pelas automações do iPhone, sem pagar nada, ou na hora pelo botão ${I('refresh', 14, 'style="display:inline;vertical-align:-2px"')} do Monitor. Treinos não passam.</p>
     ${tok}${AT.err ? `<p class="small" style="color:var(--danger);margin-top:8px">${sbMsg(AT.err)}</p>` : ''}
-    <div class="btnrow" style="margin-top:12px"><button class="btn${AT.token ? ' line' : ''}" data-act="atGen"${off ? ' disabled' : busyAttr(AT.busy)}>${I('lock', 20)} ${AT.busy ? 'Gerando…' : off ? 'Sem internet' : AE.token || AT.token || AE.saude || AE.agenda ? 'Gerar outro token' : 'Gerar token'}</button>${ios ? `<a class="btn line" href="shortcuts://run-shortcut?name=${encodeURIComponent(ATALHO_NOME)}" data-act="atRun">${I('refresh', 20)} Rodar o atalho</a>` : ''}</div>
+    <div class="btnrow" style="margin-top:12px"><button class="btn${AT.token ? ' line' : ''}" data-act="atGen"${off ? ' disabled' : busyAttr(AT.busy)}>${I('lock', 20)} ${AT.busy ? 'Gerando…' : off ? 'Sem internet' : AE.token || AT.token || AE.saude || AE.agenda ? 'Gerar outro token' : 'Gerar token'}</button>${ios ? `<a class="btn line" href="${atalhoAgora()}" data-act="atRun">${I('refresh', 20)} Rodar o atalho</a>` : ''}</div>
     <details class="at-how" style="margin-top:12px"><summary class="small">Como montar o atalho, em resumo</summary><ol class="small muted">
       <li>No app Atalhos, crie um atalho com o nome exato <b>${ATALHO_NOME}</b>.</li>
       <li>Agenda: Buscar Eventos do Calendário (hoje, últimos 2 dias ou próximos 15, com “Qualquer”), Repetir com Cada com um Dicionário de t, ini, fim, dia, cal e loc, e Obter Conteúdo do URL: POST, JSON com v 1, tipo agenda e eventos = Repetir Resultados.</li>
       <li>Depois um Nada e as buscas de Saúde (sono, passos e energia por dia, peso, FC de repouso, VFC), cada uma seguida de Nada, e o segundo Obter Conteúdo do URL com tipo saude e as listas de datas e valores.</li>
       <li>Nos dois, o cabeçalho Authorization com o valor copiado acima. Por fim, Mostrar Notificação com a resposta: ela começa com OK, AVISO ou ERRO.</li>
-      <li>Em Automação: ao abrir o Calendário (ou outro app que você abre todo dia), Executar Imediatamente. O Saúde só é lido com o iPhone desbloqueado.</li></ol></details></div>`;
+      <li>Em Automação: ao abrir os apps que você mais usa, ao ligar no carregador, ao parar o alarme e ao fim de um treino do Apple Watch, todas em Executar Imediatamente. O Saúde só é lido com o iPhone desbloqueado.</li>
+      <li>Freio no começo do atalho: se a última vez foi há menos de 30 minutos e a entrada não é “agora”, Parar Este Atalho. O botão ${I('refresh', 14, 'style="display:inline;vertical-align:-2px"')} do Monitor manda “agora” e passa direto.</li></ol></details></div>`;
 }
 function nvCard() {
   const L = nvLinha(), busy = !!(NV && NV.info().ocupado), off = !navigator.onLine;
