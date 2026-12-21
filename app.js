@@ -1075,7 +1075,7 @@ function Treinos() {
   return {
     title: 'Treino',
     html: `${saudeTopo('saude/treinos', planoSub())}
-      ${treinoHojeCards()}
+      ${divisaoSemana()}${hojeFocoCard()}
       ${sec('Plano e exercícios')}
       ${P ? `<a class="card cardlink" href="#/saude/campanha"><span class="badge-ic">${I('target')}</span><div class="grow"><div class="muted small">Plano de treino</div><b>${esc(P.nome || `Plano de ${P.semanas} semanas`)}</b><div class="small muted">${P.blocos.length} blocos · de ${dQuando(P.ini)}${isoOk(P.fim) ? ` a ${dQuando(dayAt(P.fim))}` : ''}</div>${bar(p.fim ? 100 : ((p.week || 0) / P.semanas) * 100)}</div>${I('chevR', 24, 'class="ic chev"')}</a>` : ''}
       <a class="card cardlink" href="#/saude/exercicios"><span class="badge-ic">${I('search')}</span><div class="grow"><div class="muted small">Exercícios e treinos seus</div><b>Base de exercícios e cargas</b><div class="small muted">Monte um treino, troque exercícios, edite as fichas</div></div>${I('chevR', 24, 'class="ic chev"')}</a>
@@ -1264,13 +1264,111 @@ function Treino() {
   const banner = { verde: 'Sono de 7 h ou mais: treino completo. As cargas sugeridas seguem a progressão dupla.', amarelo: 'Sono entre 6 e 7 h: uma série a menos por exercício (já tirada abaixo).', vermelho: 'Se for treinar mesmo assim: uma série a menos por exercício e esforço leve.', nd: 'Com as horas de sono do check-in, o treino se ajusta sozinho.' }[Z];
   const obs = (f.observacoes || []).filter((x) => typeof x === 'string' && x.trim());
   const orient = f.orientacao || obs.length ? `<div class="card"><h3>Da ficha</h3>${f.orientacao ? `<p class="small" style="margin-top:4px">${txtBr(f.orientacao)}</p>` : ''}${obs.map((x) => `<p class="small muted" style="margin-top:6px">${txtBr(x)}</p>`).join('')}</div>` : '';
+  if (focoOn()) return { title: esc(ss.nome), chrome: 'focus', html: `${head}${modoSeg(true)}${recovery}${foco(sel, list, rest, cut, done, total)}${extra}${orient}` };
   return {
     title: esc(ss.nome), chrome: 'focus',
-    html: `${head}${recovery}
+    html: `${head}${modoSeg(false)}${recovery}
       <div class="card soft" style="margin-top:12px"><div class="row-flex">${I('bolt', 20)}<span class="small"><b>${Z === 'nd' ? 'Sem check-in.' : `Zona ${ZNAME[Z].toLowerCase()}.`}</b> ${banner} ${xpNote}</span></div></div>
       ${cards}${extra}${orient}
       <div class="restbar">${restOn ? `<div class="grow"><div class="xs" style="opacity:.75">Descanso</div><div class="t" id="restT" role="timer" aria-label="Descanso restante">${fmtT(Math.ceil((S.rest.end - Date.now()) / 1000))}</div></div><button class="btn sm" data-act="skipRest">Pular</button>` : `<div class="grow"><div class="xs" style="opacity:.75">Séries</div><div class="t num">${done}/${total}</div></div><button class="btn go" data-act="finishWorkout" data-arg="${sel}">Concluir treino</button>`}</div>`,
   };
+}
+
+// ---------- Modo foco: uma série por vez (0.16.0). A lista continua igual; o modo fica guardado no aparelho. ----------
+const MODOK = 'painel-treino-modo', FIMK = 'painel-treino-fim';
+let focoJ = null; // exercício escolhido à mão (null: o primeiro com série por fazer)
+const focoOn = () => { try { return localStorage.getItem(MODOK) === 'foco'; } catch { return false; } };
+const modoSeg = (on) => `<div class="seg vmode" role="group" aria-label="Jeito de ver o treino"><button aria-pressed="${!on}" data-act="wModo" data-arg="lista">${I('note', 18)} Lista</button><button aria-pressed="${on}" data-act="wModo" data-arg="foco">${I('target', 18)} Uma série por vez</button></div>`;
+// Carga e repetições de uma série: o que foi anotado, senão a sugestão (progressão dupla), a última vez ou a ficha.
+function valSerie(sel, j, ex, i) {
+  const last = LS(ex.id), sg = D.suggestion(ex, last), k = setKey(sel, j, ex, i), st = S.sets[k] || {};
+  const ant = i > 0 ? S.sets[setKey(sel, j, ex, i - 1)] || null : null; // sem nada anotado, repete a série anterior
+  const kg = st.kg ?? (ant && ant.kg ? ant.kg : null) ?? (sg ? sg.kg : last ? last.kg : ex.carga) ?? null;
+  const reps = st.reps ?? (ant && ant.reps ? ant.reps : null) ?? (sg ? sg.reps : ex.rr ? ex.rr[0] : null) ?? null;
+  return { k, ok: !!st.ok, kg, reps };
+}
+function foco(sel, list, rest, cut, done, total) {
+  const pend = (j) => { for (let i = 0; i < nSeriesDia(sel, j, list[j], cut); i++) if (!S.sets[setKey(sel, j, list[j], i)]?.ok) return i; return -1; };
+  if (focoJ != null && (focoJ >= list.length || focoJ < 0)) focoJ = null;
+  let j = focoJ ?? list.findIndex((_, x) => pend(x) >= 0);
+  const fim = j < 0; if (fim) j = list.length - 1;
+  const ex = list[j], n = nSeriesDia(sel, j, ex, cut), i = pend(j), cur = i >= 0 ? i : n - 1, V = valSerie(sel, j, ex, cur);
+  const last = LS(ex.id), sg = D.suggestion(ex, last);
+  const tip = last && Array.isArray(last.reps) ? `Última vez: ${last.kg ? `${D.fmtKg(last.kg)} kg × ` : ''}${last.reps.join(', ')}.${sg ? ` ${sg.txt}.` : ''}` : 'Primeira vez com este exercício: anote a carga que usar.';
+  const ticks = list.map((e, x) => {
+    const m = nSeriesDia(sel, x, e, cut), ok = Array.from({ length: m }, (_, y) => !!S.sets[setKey(sel, x, e, y)]?.ok);
+    return `<button class="fgrp${x === j ? ' on' : ''}" data-act="focoEx" data-arg="${x}" aria-label="${esc(e.nome)}: ${ok.filter(Boolean).length} de ${m} séries"${x === j ? ' aria-current="step"' : ''}>${ok.map((d, y) => `<i class="${d ? 'd' : x === j && y === cur && i >= 0 ? 'n' : ''}" style="height:${x % 2 ? 62 : 100}%"></i>`).join('')}</button>`;
+  }).join('');
+  const feitas = Array.from({ length: n }, (_, y) => valSerie(sel, j, ex, y)).map((v, y) => (v.ok ? `<div class="fset"><span class="num">Série ${y + 1} · ${v.kg ? `${D.fmtKg(v.kg)} kg × ` : ''}${v.reps || 0}</span><button class="btn ghost sm" data-act="focoDesfaz" data-arg="${v.k}" aria-label="Desfazer a série ${y + 1} de ${esc(ex.nome)}">Desfazer</button></div>` : '')).join('');
+  const step = (campo, d, lbl) => `<button class="iconbtn sm" data-act="focoAj" data-arg="${sel}|${j}|${cur}|${campo}|${d}" aria-label="${lbl}">${I(d > 0 ? 'plus' : 'minus', 20)}</button>`;
+  const kgStep = V.kg >= 20 ? 2.5 : 1;
+  const card = fim && i < 0
+    ? `<div class="foco fimok"><span class="badge-ic p">${I('check', 28)}</span><h2>Todas as séries feitas</h2><p class="muted">${done} de ${total} séries. Conclua para guardar as cargas e ver o resumo.</p></div>`
+    : `<section class="foco" aria-label="${esc(ex.nome)}, série ${cur + 1} de ${n}">
+      <div class="fnav"><button class="iconbtn" data-act="focoEx" data-arg="${j - 1}" ${j ? '' : 'disabled'} aria-label="Exercício anterior">${I('chevL')}</button><small>Exercício ${j + 1} de ${list.length}</small><button class="iconbtn" data-act="focoEx" data-arg="${j + 1}" ${j < list.length - 1 ? '' : 'disabled'} aria-label="Próximo exercício">${I('chevR')}</button></div>
+      <h2 class="fnome" tabindex="-1">${esc(ex.nome)}</h2>${ex.no ? `<p class="xs muted">Só hoje, no lugar de ${esc(ex.no)}.</p>` : ''}${videoLink(ex.nome, 'xs')}
+      ${i < 0 ? `<p class="fok">${I('check', 20)} Exercício feito. Siga para o próximo.</p>` : `<div class="fbig"><b class="num" id="fReps">${V.reps ?? '—'}</b><span>reps · série ${cur + 1} de ${n}${ex.perna ? ' (por perna)' : ''}<em class="num">× <span id="fKg">${V.kg ? D.fmtKg(V.kg) : '—'}</span> kg</em></span></div>
+      <div class="fadj"><div>${step('kg', -kgStep, 'Menos carga')}<label><input type="text" inputmode="decimal" value="${V.kg ? D.fmtKg(V.kg) : ''}" placeholder="kg" data-in="setkg" data-arg="${V.k}" aria-label="${esc(ex.nome)}, série ${cur + 1}, carga em kg"><small>kg</small></label>${step('kg', kgStep, 'Mais carga')}</div><div>${step('reps', -1, 'Menos repetições')}<label><input type="text" inputmode="numeric" value="${V.reps || ''}" data-in="setreps" data-arg="${V.k}" aria-label="${esc(ex.nome)}, série ${cur + 1}, repetições"><small>reps</small></label>${step('reps', 1, 'Mais repetições')}</div></div>`}
+      <div class="ftl" aria-label="Séries do treino">${ticks}</div>
+      <p class="small muted ftip">${esc(tip)} Descanso ${fmtRest(rest)}.</p>
+      ${feitas ? `<div class="fsets">${feitas}</div>` : ''}</section>`;
+  const restOn = S.rest && S.rest.end > Date.now();
+  const barra = restOn
+    ? `<div class="grow"><div class="xs" style="opacity:.75">Descanso</div><div class="t" id="restT" role="timer" aria-label="Descanso restante">${fmtT(Math.ceil((S.rest.end - Date.now()) / 1000))}</div></div><button class="btn sm" data-act="skipRest">Pular</button>`
+    : i >= 0 && !fim
+      ? `<div class="grow"><div class="xs" style="opacity:.75">Séries</div><div class="t num">${done}/${total}</div></div><button class="btn ghost sm fstop" data-act="finishWorkout" data-arg="${sel}" aria-label="Concluir treino agora">Concluir</button><button class="btn go ffeito" data-act="focoFeito" data-arg="${sel}|${j}|${cur}" data-rest="${rest}">Feito ${I('check', 20)}</button>`
+      : `<div class="grow"><div class="xs" style="opacity:.75">Séries</div><div class="t num">${done}/${total}</div></div>${fim ? '' : `<button class="btn line sm" data-act="focoEx" data-arg="${j + 1}" ${j < list.length - 1 ? '' : 'disabled'}>Próximo</button>`}<button class="btn go" data-act="finishWorkout" data-arg="${sel}">Concluir treino</button>`;
+  return `${card}<div class="restbar">${barra}</div>`;
+}
+function marcaSerie(k, ok, kg, reps, sec) {
+  const st = S.sets[k] || {}; st.ok = ok; st.kg = kg || 0; st.reps = reps || 0;
+  S.sets[k] = st; if (!S.wStart) S.wStart = Date.now();
+  unlockAudio();
+  if (ok) { S.rest = { end: Date.now() + sec * 1000 }; announce(`Série concluída. Descanso de ${sec >= 120 && sec % 60 === 0 ? sec / 60 + ' minutos' : sec + ' segundos'} iniciado.`); } else S.rest = null;
+  touch();
+}
+const focoArgs = (a) => { const [sel, j, i, campo, d] = String(a).split('|'), ex = sel && +j >= 0 ? fichaList(sel, plan()).list[+j] : null; return ex ? { sel, j: +j, i: +i, ex, campo, d: Number(d) } : null; };
+
+// ---------- Treino concluído: o resumo da sessão de força (guardado só neste aparelho) ----------
+function TreinoFim() {
+  let R = null; try { R = JSON.parse(localStorage.getItem(FIMK) || 'null'); } catch { R = null; }
+  if (!R || R.d !== S.day || !Array.isArray(R.ex)) return { title: 'Treino concluído', html: `${backbar('saude/treinos', 'Treino')}${hdr('Treino concluído')}${empty('dumbbell', 'Nenhum treino concluído hoje', 'O resumo aparece aqui quando você conclui um treino de força.', '#/saude/treinos', 'Abrir o Treino')}` };
+  const mx = Math.max(1, ...R.ex.map((x) => Math.max(x.kg || 0, x.antes || 0)));
+  const rows = R.ex.map((x) => `<div class="frow"><span class="ellip">${esc(x.n)}</span><span class="tr" aria-hidden="true"><i style="width:${Math.round(((x.kg || 0) / mx) * 100)}%"></i>${x.antes ? `<u style="left:${Math.round((x.antes / mx) * 100)}%"></u>` : ''}</span><b class="num">${x.kg ? D.fmtKg(x.kg) : '—'}</b><span class="sr">${x.antes ? `, última vez ${D.fmtKg(x.antes)} kg` : ', primeira vez'}${x.pr ? ', recorde' : ''}</span></div>`).join('');
+  const B = R.best;
+  return {
+    title: 'Treino concluído', chrome: 'focus',
+    html: `<section class="fimhero"><small>${esc(R.nome)} concluído</small><b class="num">${R.feitas}</b><p>série${R.feitas === 1 ? '' : 's'} · ${R.ex.length} exercício${R.ex.length === 1 ? '' : 's'}${R.t ? ` · ${Math.max(1, Math.round(R.t / 60))} min` : ''}</p>${R.xp ? `<span class="fxp num">+${R.xp} XP${R.prs ? ' · recorde' : ''}</span>` : ''}</section>
+      <h1 tabindex="-1" class="sr">${esc(R.nome)} concluído</h1>
+      <div class="fimbody">
+        <h3 class="row-flex"><span class="grow">Carga de hoje x última vez</span><span class="small muted">kg</span></h3>
+        <div class="frows">${rows}</div><p class="xs muted">Barra: hoje (a maior carga). Traço: a última vez.</p>
+        <div class="fstats"><div><b class="num">${R.feitas}/${R.total}</b><small>Séries</small></div><div><b class="num">${R.t ? fmtT(R.t) : '—'}</b><small>Tempo</small></div><div><b class="num">${fmtInt(R.vol)}</b><small>Volume kg</small></div><div><b class="num">${R.prs}</b><small>Recordes</small></div></div>
+        ${B ? `<div class="card fbest"><small class="muted">Melhor série</small><b>${esc(B.n)} · ${B.kg ? `${D.fmtKg(B.kg)} kg × ` : ''}${B.reps}${B.pr ? ` <span class="fpr">${I('star', 16)} recorde</span>` : ''}</b></div>` : ''}
+      </div>
+      <div class="restbar fimbar"><a class="btn go block" href="#/hoje" data-act="fimPronto">Pronto</a></div>`,
+  };
+}
+
+// ---------- Divisão da semana e o treino de hoje (topo da aba Treino) ----------
+function divisaoSemana() {
+  const H = D.SAUDE; if (!H) return '';
+  const W = semana(), seg = segunda(), C = weekly().find((q) => q.id === 'cerco'), P = H.plano;
+  let mob = 0; const dots = Array.from({ length: 7 }, (_, x) => { const d = D.addDays(seg, x), k = D.iso(d), e = k <= S.day ? logDia(k) : null; if (e && ['REST', 'REC'].includes(e.k)) mob++; return `<span class="${e && e.k ? 'd' : ''}${k === S.day ? ' hoje' : ''}"><i></i><small>${wd(d).charAt(0)}</small></span>`; }).join('');
+  return `${sec('Divisão da semana', P && W.week ? `<span class="chip num">semana ${W.week} de ${P.semanas}</span>` : '')}
+    <p class="small muted dsub num">${W.sess} sess${W.sess === 1 ? 'ão' : 'ões'} nesta semana${C && C.of ? ` · ${W.z2} de ${C.of} min de cardio` : ''}</p>
+    <div class="split"><div class="k1">${I('dumbbell', 20)}<b class="num">${W.forca}/${forcaSemana()}</b><small>Força</small></div><div class="k2">${I('pulse', 20)}<b class="num">${C && C.of ? `${W.z2}/${C.of}` : W.cardio}</b><small>${C && C.of ? 'Cardio (min)' : 'Cardios'}</small></div><div class="k3">${I('walk', 20)}<b class="num">${mob}</b><small>Mobilidade</small></div></div>
+    <div class="dweek" aria-label="Dias com treino nesta semana">${dots}</div>`;
+}
+function hojeFocoCard() {
+  const { key, p, s } = todaySession(), red = zoneOf(sleepNow()) === 'vermelho';
+  if (!FORCA.has(key) || red || S.quests.corpo) return treinoHojeCards();
+  const FL = fichaList(key, p), L = FL.list; if (!FL.f || !L.length) return treinoHojeCards();
+  const cut = zoneOf(sleepNow()) === 'amarelo', ns = L.reduce((a, ex, j) => a + nSeriesDia(key, j, ex, cut), 0), min = Math.round((ns * (D.descanso(FL.f) + 45)) / 60 / 5) * 5;
+  return `<div class="card hojefoco"><div class="small muted">Hoje · ${esc(s.nome)}</div><div class="row-flex" style="align-items:baseline;gap:10px"><b class="num hfn">${L.length}</b><span class="small muted">exercícios · ${ns} séries · ~${min} min</span></div>
+    <p class="small muted" style="margin-top:4px">${esc(L.map((x) => x.nome).join(', '))}</p>
+    <a class="btn go block" style="margin-top:14px" href="#/saude/treino" data-act="wIr" data-arg="foco">${I('play', 20)} Começar uma série por vez</a>
+    <a class="btn ghost block" style="margin-top:6px" href="#/saude/treino" data-act="wIr" data-arg="lista">Abrir a lista</a></div>`;
 }
 
 // Editar a ficha A, B ou C (a sua versão, no lugar da do Supabase) ou um treino seu.
@@ -3319,7 +3417,7 @@ function Palavras() {
 }
 
 const ROUTES = {
-  onboarding: Onboarding, hoje: Hoje, saude: Saude, 'saude/treino': Treino, 'saude/treino-editar': EditarTreino, 'saude/exercicios': Exercicios, 'saude/campanha': Campanha, 'saude/dieta': Dieta, 'saude/refeicao': Refeicao, 'saude/exames': Exames,
+  onboarding: Onboarding, hoje: Hoje, saude: Saude, 'saude/treino': Treino, 'saude/treino-fim': TreinoFim, 'saude/treino-editar': EditarTreino, 'saude/exercicios': Exercicios, 'saude/campanha': Campanha, 'saude/dieta': Dieta, 'saude/refeicao': Refeicao, 'saude/exames': Exames,
   'saude/treinos': Treinos, 'saude/medidas': Medidas, 'saude/dieta-plano': DietaPlano, 'saude/dieta-modelos': DietaModelos, 'saude/dieta-ref': DietaRef, 'saude/dieta-alimentos': DietaAlimentos,
   dinheiro: Dinheiro, 'dinheiro/contas': Contas, 'dinheiro/cartoes': Cartoes, 'dinheiro/patrimonio': Patrimonio, 'dinheiro/importar': Importar, 'dinheiro/sincronizar': Sincronizar,
   'dinheiro/lancamentos': Lancamentos, 'dinheiro/categorias': PlanoContas,
@@ -3933,15 +4031,29 @@ const A = {
   openTreino: (k, el) => { S.wSel = k || null; save(); if (el.tagName !== 'A') location.hash = '#/saude/treino'; else if (current() === 'saude/treino') render(false); },
   wsel: (k) => { S.wSel = k; save(); render(false); },
   set: (k, el) => {
-    const st = S.sets[k] || {}; st.ok = !st.ok;
-    const row = el.closest('tr'); const ins = row.querySelectorAll('input');
-    st.kg = parseFloat(ins[0].value.replace(',', '.')) || 0; st.reps = parseInt(ins[1].value, 10) || 0;
-    S.sets[k] = st; if (!S.wStart) S.wStart = Date.now();
-    const sec = parseInt(el.dataset.rest, 10) || 90;
-    unlockAudio();
-    if (st.ok) { S.rest = { end: Date.now() + sec * 1000 }; announce(`Série concluída. Descanso de ${sec >= 120 && sec % 60 === 0 ? sec / 60 + ' minutos' : sec + ' segundos'} iniciado.`); } else S.rest = null;
-    touch(); render(true);
+    const ins = el.closest('tr').querySelectorAll('input');
+    marcaSerie(k, !S.sets[k]?.ok, parseFloat(ins[0].value.replace(',', '.')) || 0, parseInt(ins[1].value, 10) || 0, parseInt(el.dataset.rest, 10) || 90);
+    render(true);
   },
+  wModo: (m) => { try { localStorage.setItem(MODOK, m === 'foco' ? 'foco' : 'lista'); } catch { /* modo privado */ } focoJ = null; render(true, `[data-act="wModo"][data-arg="${m}"]`); },
+  wIr: (m, el, e) => { e?.preventDefault(); try { localStorage.setItem(MODOK, m === 'foco' ? 'foco' : 'lista'); } catch { /* modo privado */ } focoJ = null; S.wSel = null; save(); go('#/saude/treino'); },
+  focoEx: (j) => { focoJ = Math.max(0, +j || 0); render(true, '.foco .fnome'); },
+  focoAj: (a) => {
+    const F = focoArgs(a); if (!F) return;
+    const V = valSerie(F.sel, F.j, F.ex, F.i), st = S.sets[V.k] || {};
+    st.kg = V.kg || 0; st.reps = V.reps || 0;
+    if (F.campo === 'kg') st.kg = Math.max(0, Math.round((st.kg + F.d) * 100) / 100); else st.reps = Math.max(1, st.reps + F.d);
+    S.sets[V.k] = st; save(); render(true, `[data-act="focoAj"][data-arg="${esc(a)}"]`);
+  },
+  focoFeito: (a, el) => {
+    const F = focoArgs(a); if (!F) return;
+    const V = valSerie(F.sel, F.j, F.ex, F.i);
+    marcaSerie(V.k, true, V.kg, V.reps, parseInt(el.dataset.rest, 10) || 90);
+    if (focoJ != null) { const cut = ['amarelo', 'vermelho'].includes(zoneNow()), n = nSeriesDia(F.sel, F.j, F.ex, cut); let all = true; for (let y = 0; y < n; y++) if (!S.sets[setKey(F.sel, F.j, F.ex, y)]?.ok) all = false; if (all) focoJ = null; }
+    render(true, '.restbar .btn');
+  },
+  fimPronto: (a, el, e) => { e?.preventDefault(); go('#/hoje', true); },
+  focoDesfaz: (k) => { const st = S.sets[k]; if (!st) return; st.ok = false; S.rest = null; touch(); render(true); },
   skipRest: () => { S.rest = null; save(); render(true, '.restbar .btn'); },
   startWorkout: () => { if (!S.wStart) S.wStart = Date.now(); save(); toast(`${I('timer', 18)} Cronômetro iniciado`); render(true); },
   // + Série e Tirar contam as séries que aparecem (até 8; o sono curto tira uma da ficha) e deixam o foco no mesmo exercício.
@@ -3968,6 +4080,7 @@ const A = {
     const fromSheet = !!history.state?.sheet; closingByPop = true; closeSheet(true, false); closingByPop = false;
     // Cargas da sessão: a última de cada exercício vira a base da próxima sugestão; recorde só depois da primeira vez.
     let pr = false;
+    const R = FL && FL.list.length ? { nome: FL.ss.nome, d: S.day, t: S.wStart ? Math.round((Date.now() - S.wStart) / 1000) : null, feitas: 0, total: FL.list.reduce((a, ex, j) => a + nSeriesDia(sel, j, ex, cut), 0), vol: 0, prs: 0, ex: [], best: null, xp: 0 } : null;
     if (FL) {
       FL.list.forEach((ex, j) => {
         // A próxima sugestão (progressão dupla) olha só as séries da ficha; as a mais entram no histórico e no recorde.
@@ -3975,6 +4088,14 @@ const A = {
         for (let i = 0; i < 8; i++) { const st = S.sets[setKey(sel, j, ex, i)]; if (st && st.ok) { feitos.push(st); if (i < np) plano.push(st); } }
         if (!feitos.length) return;
         const P = plano.length ? plano : feitos, kgDe = (L) => Math.max(...L.map((x) => x.kg || 0)), repsDe = (L) => L.map((x) => x.reps || 0);
+        const antes = LS(ex.id), prev0 = S.best1rm[ex.id];
+        if (R) {
+          R.feitas += feitos.length; R.vol += feitos.reduce((a, x) => a + (x.kg || 0) * (x.reps || 0), 0);
+          const top = feitos.reduce((m, x) => (e1rm(x.kg || 0, x.reps || 0) > e1rm(m.kg || 0, m.reps || 0) ? x : m), feitos[0]), tb = top.kg > 0 && top.reps > 0 ? e1rm(top.kg, top.reps) : 0, isPr = prev0 != null && tb > prev0 + 0.01;
+          if (isPr) R.prs++;
+          R.ex.push({ n: ex.nome, kg: kgDe(feitos), antes: antes && antes.kg ? antes.kg : null, pr: isPr });
+          if (tb && (!R.best || tb > R.best.e)) R.best = { n: ex.nome, kg: top.kg, reps: top.reps, e: tb, pr: isPr };
+        }
         S.lastSets[ex.id] = { kg: kgDe(P), reps: repsDe(P), d: S.day, n: ex.nome };
         S.lastSets[`${ex.id}@${S.day}`] = { kg: kgDe(feitos), reps: repsDe(feitos) }; // histórico de cargas
         const b = Math.max(...feitos.map((x) => (x.kg > 0 && x.reps > 0 ? e1rm(x.kg, x.reps) : 0))), prev = S.best1rm[ex.id];
@@ -3985,6 +4106,7 @@ const A = {
     const minutos = sel === 'Z2' ? z2Min() : 0;
     S.rest = null; S.wStart = null;
     const label = sel === 'REST' ? 'Mobilidade feita' : sel === 'REC' ? 'Recuperação feita' : sel === 'LIVRE' ? 'Treino feito' : isP(sel) ? `${FL.ss.nome} concluído` : `${sessOf(p, sel).nome} concluído${sel !== key && key !== 'LIVRE' ? ' (reposição)' : ''}`;
+    if (R) R.xp = S.quests.corpo ? 0 : QXP().corpo + (pr && !S.prToday ? 25 : 0);
     if (!S.quests.corpo) {
       S.corpoKey = ck; setQuest('corpo', true, label);
       if (sel === 'Z2') S.corpoMin = minutos;
@@ -3995,8 +4117,10 @@ const A = {
       toast(`${label}. O XP de treino é de uma sessão por dia${pr ? '; o recorde fica guardado' : ''}.`, '', 3600);
     }
     // Volta para o Hoje sem deixar o treino concluído no caminho do “voltar”.
-    save();
-    if (fromSheet) { afterPop = () => go('#/hoje', true); history.back(); } else go('#/hoje', true);
+    save(); focoJ = null;
+    const fimOk = !!(R && R.feitas); if (fimOk) { R.vol = Math.round(R.vol); try { localStorage.setItem(FIMK, JSON.stringify(R)); } catch { /* modo privado: volta para o Hoje */ } }
+    const dest = fimOk ? '#/saude/treino-fim' : '#/hoje';
+    if (fromSheet) { afterPop = () => go(dest, true); history.back(); } else go(dest, true);
   },
   finishForce: (k) => A.finishWorkout(k, null, null, true),
   // Treinos seus, fichas editadas e a base de exercícios.
@@ -4535,7 +4659,7 @@ document.addEventListener('input', (e) => {
   if (el.dataset.in === 'zhrev' || el.dataset.in === 'zhnov') { zhNum(el); return; }
   if (el.dataset.in === 'nome') { S.nome = el.value.trim().slice(0, 30); save(); return; }
   if (el.dataset.in === 'weight') { pesoRasc = el.value; return; }
-  if (el.dataset.in === 'setkg' || el.dataset.in === 'setreps') setVal(el);
+  if (el.dataset.in === 'setkg' || el.dataset.in === 'setreps') { setVal(el); const big = el.closest('.foco') && document.getElementById(el.dataset.in === 'setkg' ? 'fKg' : 'fReps'); if (big) big.textContent = el.value.trim() || '—'; }
   if (el.dataset.in === 'fsq' && FS) { FS.q = el.value; FS.off = null; fsUpd(); return; }
   if (el.dataset.in === 'fsqt' && FS?.sel) { document.getElementById('fs-prev').innerHTML = fsPrev(FS.sel, el.value); return; }
   if (el.dataset.in === 'fiq') {
@@ -4671,7 +4795,7 @@ window.addEventListener('resize', fitRestbar);
 const VERSION = '0.16.0';
 function current() { const h = location.hash.replace(/^#\/?/, ''); return ROUTES[h] ? h : 'hoje'; }
 const TOP = ['hoje', 'saude', 'dinheiro', 'aprendizado', 'agenda', 'ficha'];
-const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', 'aprendizado/mandarim/estudar': 'Estudar agora', 'aprendizado/mandarim/tons': 'Treino de tons', 'aprendizado/mandarim/flashcards': 'Flashcards', 'aprendizado/mandarim/palavras': 'Palavras do plano', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
+const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', 'aprendizado/mandarim/estudar': 'Estudar agora', 'aprendizado/mandarim/tons': 'Treino de tons', 'aprendizado/mandarim/flashcards': 'Flashcards', 'aprendizado/mandarim/palavras': 'Palavras do plano', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-fim': 'Treino concluído', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
 let lastRoute = null, curTab = 'hoje', shownIdx = null;
 function render(keep, focusSel) {
   aplicarDieta(); aplicarB3();
