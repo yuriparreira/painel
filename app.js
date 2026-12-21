@@ -57,9 +57,13 @@ const KEY = 'painel-estado-v2', OLDKEY = 'painel-wireframe-v1';
 
 // ---------- Formatação ----------
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-const brl = (v) => BRL.format(v);
-const brl0 = (v) => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
-const brlK = (v) => (Math.abs(v) >= 10000 ? 'R$ ' + (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: Math.abs(v) >= 100000 ? 0 : 1 }) + ' mil' : brl0(v));
+// 0.16.1: o olho do Dinheiro oculta os valores em todo o app, como nos bancos. A escolha fica só neste aparelho.
+const OCULTAR = 'painel-ocultar';
+let oculto = (() => { try { return localStorage.getItem(OCULTAR) === '1'; } catch { return false; } })();
+const OCULTO = 'R$\u00a0••••';
+const brl = (v) => (oculto ? OCULTO : BRL.format(v));
+const brl0 = (v) => (oculto ? OCULTO : 'R$ ' + Math.round(v).toLocaleString('pt-BR'));
+const brlK = (v) => (oculto ? OCULTO : Math.abs(v) >= 10000 ? 'R$ ' + (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: Math.abs(v) >= 100000 ? 0 : 1 }) + ' mil' : brl0(v));
 const n1 = (v) => (Number.isFinite(v) ? v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—');
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const dLong = (d) => cap(d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }));
@@ -1003,7 +1007,8 @@ const DNAV = [['dinheiro', 'Resumo'], ['dinheiro/contas', 'Contas'], ['dinheiro/
 // A engrenagem leva ao que se mexe pouco: Open Finance, plano de contas, arquivo.
 function dinheiroTopo(r, sub = '', actions = '') {
   const cfg = `<a class="iconbtn" href="#/dinheiro/sincronizar" aria-label="Open Finance e sincronização">${I('link')}</a>`;
-  return `${hdr('Dinheiro', sub, `${actions}${cfg}`)}<nav class="subnav" aria-label="Partes do Dinheiro">${navLinks(DNAV, r)}</nav>${netbar()}`;
+  const olho = `<button class="iconbtn" data-act="ocultar" aria-pressed="${oculto}" aria-label="Ocultar valores" title="${oculto ? 'Mostrar valores' : 'Ocultar valores'}">${I(oculto ? 'eyeOff' : 'eye')}</button>`;
+  return `${hdr('Dinheiro', sub, `${olho}${actions}${cfg}`)}<nav class="subnav" aria-label="Partes do Dinheiro">${navLinks(DNAV, r)}</nav>${netbar()}`;
 }
 const dietaSeg = (r) => `<nav class="seg segnav" aria-label="Dieta" style="margin:10px 16px 0">${navLinks([['saude/dieta', 'Hoje'], ['saude/dieta-plano', 'Plano'], ['saude/dieta-alimentos', 'Alimentos']], r)}</nav>`;
 function planoSub() {
@@ -4003,6 +4008,7 @@ const A = {
   },
   exame: (n) => examSheet(n),
   chama: () => chamaSheet(),
+  ocultar: () => { oculto = !oculto; try { localStorage.setItem(OCULTAR, oculto ? '1' : '0'); } catch { /* modo privado */ } render(true); },
   pront: (k) => prontSheet(k),
   fichaMeta: (v) => { fichaMeta = v === '1'; render(true); },
   payBill: (id) => {
@@ -4621,7 +4627,7 @@ function parseInbox(txt) {
   const chips = []; let t = txt; let amount = null; let date = null;
   const take = (m) => { t = t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length); };
   const am = t.match(/R\$\s?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)/i);
-  if (am) { amount = parseFloat(am[1].replace(/\./g, '').replace(',', '.')); chips.push({ t: brl(amount), k: 'money' }); take(am); }
+  if (am) { amount = parseFloat(am[1].replace(/\./g, '').replace(',', '.')); chips.push({ t: BRL.format(amount), k: 'money' }); take(am); }
   const tags = [...t.matchAll(/#([\p{L}\d_]+)/gu)];
   tags.forEach((m) => chips.push({ t: '#' + m[1], k: 'tag' }));
   tags.reverse().forEach(take); // de trás para a frente, para as posições valerem
@@ -4792,7 +4798,7 @@ window.addEventListener('resize', fitRestbar);
 
 
 // ---------- Render ----------
-const VERSION = '0.16.0';
+const VERSION = '0.16.1';
 function current() { const h = location.hash.replace(/^#\/?/, ''); return ROUTES[h] ? h : 'hoje'; }
 const TOP = ['hoje', 'saude', 'dinheiro', 'aprendizado', 'agenda', 'ficha'];
 const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', 'aprendizado/mandarim/estudar': 'Estudar agora', 'aprendizado/mandarim/tons': 'Treino de tons', 'aprendizado/mandarim/flashcards': 'Flashcards', 'aprendizado/mandarim/palavras': 'Palavras do plano', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-fim': 'Treino concluído', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
