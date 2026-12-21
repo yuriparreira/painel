@@ -103,6 +103,10 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 .sec { display: flex; justify-content: space-between; align-items: baseline; margin: 22px 20px 2px; gap: 12px; }
 .sec h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
 .sec a, .sec button.link { font-size: 15px; font-weight: 600; color: var(--primary); text-decoration: none; background: none; border: 0; padding: 12px 8px; margin: -12px -8px; min-width: 48px; text-align: right; }
+.sec-r, .ahsync { display: inline-flex; align-items: center; gap: 16px; }
+.ahsync { gap: 10px; }
+.sec a.ahbtn { display: inline-grid; place-items: center; min-width: 44px; width: 44px; height: 44px; padding: 0; margin: -12px -10px -12px 0; color: var(--primary); }
+.sec a.ahbtn svg { display: block; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 16px; margin: 10px 16px; }
 .card.soft { background: var(--primary-soft); border-color: transparent; }
 .card.tight { padding: 4px 16px; }
