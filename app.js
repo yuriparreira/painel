@@ -3456,14 +3456,14 @@ const ROUTES = {
   agenda: Agenda, ficha: Ficha, ajustes: Ajustes, aprendizado: Aprendizado, 'aprendizado/mandarim': Mandarim, 'aprendizado/mandarim/estudar': Estudar, 'aprendizado/mandarim/tons': Tons, 'aprendizado/mandarim/flashcards': Flashcards, 'aprendizado/mandarim/palavras': Palavras,
 };
 const TAB_OF = (r) => (r.startsWith('saude') ? 'saude' : r.startsWith('aprendizado') ? 'aprendizado' : r.startsWith('dinheiro') ? 'dinheiro' : r === 'agenda' ? 'agenda' : ['ficha', 'ajustes'].includes(r) ? 'ficha' : 'hoje');
-// Navegação lateral no computador.
+// Navegação lateral no computador: [seção, ícone, telas]. Só a seção tem ícone; as telas aparecem recuadas embaixo dela.
 const NAV = [
-  ['Hoje', [['hoje', 'Hoje', 'sun']]],
-  ['Saúde', [['saude', 'Resumo', 'heart'], ['saude/treinos', 'Treino', 'dumbbell'], ['saude/exercicios', 'Exercícios', 'search'], ['saude/campanha', 'Plano de treino', 'target'], ['saude/dieta', 'Dieta de hoje', 'utensils'], ['saude/dieta-plano', 'Plano alimentar', 'note'], ['saude/dieta-alimentos', 'Alimentos', 'search'], ['saude/medidas', 'Medidas', 'scale'], ['saude/exames', 'Exames', 'flask']]],
-  ['Dinheiro', [['dinheiro', 'Visão geral', 'wallet'], ['dinheiro/contas', 'Contas a pagar', 'receipt'], ['dinheiro/cartoes', 'Cartões e faturas', 'card'], ['dinheiro/patrimonio', 'Patrimônio', 'pie'], ['dinheiro/lancamentos', 'Lançamentos', 'file'], ['dinheiro/categorias', 'Plano de contas', 'tag'], ['dinheiro/sincronizar', 'Sincronizar', 'link']]],
-  ['Assessor', [['agenda', 'Agenda e tarefas', 'calendar']]],
-  ['Aprendizado', [['aprendizado', 'Seus estudos', 'book'], ['aprendizado/mandarim', 'Mandarim', 'globe'], ['aprendizado/mandarim/estudar', 'Estudar agora', 'play'], ['aprendizado/mandarim/flashcards', 'Flashcards', 'refresh']]],
-  ['Personagem', [['ficha', 'Ficha do personagem', 'shield'], ['ajustes', 'Integrações e ajustes', 'sliders']]],
+  ['Hoje', 'sun', [['hoje', 'Hoje']]],
+  ['Saúde', 'heart', [['saude', 'Resumo'], ['saude/treinos', 'Treino'], ['saude/exercicios', 'Exercícios'], ['saude/campanha', 'Plano de treino'], ['saude/dieta', 'Dieta de hoje'], ['saude/dieta-plano', 'Plano alimentar'], ['saude/dieta-alimentos', 'Alimentos'], ['saude/medidas', 'Medidas'], ['saude/exames', 'Exames']]],
+  ['Dinheiro', 'wallet', [['dinheiro', 'Visão geral'], ['dinheiro/contas', 'Contas a pagar'], ['dinheiro/cartoes', 'Cartões e faturas'], ['dinheiro/patrimonio', 'Patrimônio'], ['dinheiro/lancamentos', 'Lançamentos'], ['dinheiro/categorias', 'Plano de contas'], ['dinheiro/sincronizar', 'Sincronizar']]],
+  ['Agenda e tarefas', 'calendar', [['agenda', 'Agenda e tarefas']]],
+  ['Aprendizado', 'book', [['aprendizado', 'Seus estudos'], ['aprendizado/mandarim', 'Mandarim'], ['aprendizado/mandarim/estudar', 'Estudar agora'], ['aprendizado/mandarim/flashcards', 'Flashcards']]],
+  ['Personagem', 'shield', [['ficha', 'Ficha do personagem'], ['ajustes', 'Integrações e ajustes']]],
 ];
 
 // ---------- Folhas (bottom sheets) ----------
@@ -4825,7 +4825,7 @@ window.addEventListener('resize', fitRestbar);
 
 
 // ---------- Render ----------
-const VERSION = '0.16.3';
+const VERSION = '0.16.4';
 function current() { const h = location.hash.replace(/^#\/?/, ''); return ROUTES[h] ? h : 'hoje'; }
 const TOP = ['hoje', 'saude', 'dinheiro', 'aprendizado', 'agenda', 'ficha'];
 const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', 'aprendizado/mandarim/estudar': 'Estudar agora', 'aprendizado/mandarim/tons': 'Treino de tons', 'aprendizado/mandarim/flashcards': 'Flashcards', 'aprendizado/mandarim/palavras': 'Palavras do plano', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-fim': 'Treino concluído', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
@@ -4880,14 +4880,15 @@ function renderChrome() {
   const side = document.querySelector('.side');
   if (!side) return;
   const sfk = side.contains(document.activeElement) ? focusKey(document.activeElement) : null;
-  // A seção aberta mostra as subtelas; as outras ficam numa linha só, para a lateral caber na tela sem rolar.
+  // A seção aberta mostra as subtelas; as outras ficam numa linha só, para a lateral caber na tela sem rolar. A linha da seção
+  // fica no lugar ao abrir; as subtelas vêm recuadas, sem ícone, presas a ela por uma linha.
   const tab = TAB_OF(r);
   side.innerHTML = `<div class="brand"><img src="icons/icon-192.png" alt="">Painel</div>
     <button class="btn block side-add" data-act="registrar" aria-haspopup="dialog">${I('plus', 20)}Registrar</button>
-    ${NAV.map(([g, items]) => {
-      if (items.length === 1) { const [k, l, ic] = items[0]; return `<nav aria-label="${g}"><a class="grp" href="#/${k}" ${k === r ? 'aria-current="page"' : ''}>${I(ic, 18)}${l}</a></nav>`; }
-      if (!items.some(([k]) => TAB_OF(k) === tab)) { const [k, , ic] = items[0]; return `<nav aria-label="${g}"><a class="grp" href="#/${k}">${I(ic, 18)}${g}</a></nav>`; }
-      return `<h2>${g}</h2><nav aria-label="${g}">${items.map(([k, l, ic]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ''}>${I(ic, 18)}${l}</a>`).join('')}</nav>`;
+    ${NAV.map(([g, ic, items]) => {
+      const k0 = items[0][0], sub = items.length > 1, aberta = TAB_OF(k0) === tab;
+      const topo = `<a class="grp${sub && aberta ? ' aberta' : ''}" href="#/${k0}" ${sub ? `aria-expanded="${aberta}"` : k0 === r ? 'aria-current="page"' : ''}>${I(ic, 20)}<span>${g}</span>${sub ? I('chevR', 16) : ''}</a>`;
+      return `<nav aria-label="${g}">${topo}${sub && aberta ? `<div class="subs">${items.map(([k, l]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</div>` : ''}</nav>`;
     }).join('')}`;
   if (sfk) side.querySelector(sfk)?.focus({ preventScroll: true });
 }

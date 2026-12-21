@@ -77,7 +77,6 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 /* Duas colunas no computador; no celular é como se o invólucro não existisse. */
 .cols { display: contents; }
 .cols > div { display: contents; }
-.side h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; font-weight: 700; }
 .side .brand { display: flex; gap: 10px; align-items: center; font-weight: 750; font-size: 18px; }
 .side .brand img { width: 32px; height: 32px; border-radius: 9px; }
 .side nav a { display: flex; align-items: center; gap: 8px; padding: 7px 10px; margin: 1px 0; border-radius: 10px; color: var(--ink); text-decoration: none; font-size: 14px; }
@@ -634,9 +633,16 @@ details summary { cursor: pointer; min-height: 32px; display: flex; align-items:
   .fab { display: none; } /* Registrar fica no topo da lateral */
   .side .brand { margin: 0 6px 14px; }
   .side-add { margin-bottom: 8px; }
-  .side h2 { margin: 16px 10px 4px; }
-  .side nav a { min-height: 38px; }
-  .side nav a.grp { font-weight: 600; margin-top: 4px; }
+  .side nav a.grp { min-height: 42px; margin-top: 2px; gap: 10px; font-size: 15px; font-weight: 650; }
+  .side .grp span { flex: 1; }
+  .side .grp .ic { flex: none; color: var(--muted); }
+  .side .grp.aberta .ic:first-child, .side .grp[aria-current] .ic { color: var(--primary); }
+  .side .grp.aberta .ic:last-child { rotate: 90deg; }
+  /* Subtelas: recuadas, sem ícone, com uma linha que desce do ícone da seção. */
+  .side .subs { margin: 2px 0 10px 19px; padding-left: 10px; border-left: 2px solid var(--line); }
+  .side .subs a { min-height: 34px; padding: 5px 10px; color: var(--muted); }
+  .side .subs a:hover { color: var(--ink); }
+  .side .subs a[aria-current="page"] { color: var(--primary); }
   .subnav { gap: 8px; }
   .subnav a { flex: 0 0 auto; padding: 0 12px; }
   .upd { bottom: 28px; left: 50%; right: auto; width: min(560px, calc(100% - 48px)); translate: -50% 0; }
