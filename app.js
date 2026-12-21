@@ -1847,9 +1847,9 @@ function Dinheiro() {
   };
 }
 // Gastos por mês: os meses que vieram do Open Finance, um de cada vez, contra a média dos 6 anteriores.
-let GMES = null, GVER = null; // GMES null = o último mês fechado; GVER = o mês que o cartão de gastos mostra
+let GMES = null, GVER = null; // GMES null = o mês atual; GVER = o mês que o cartão de gastos mostra
 function gastosCard() {
-  const L = D.mesesGastos(), m = L.includes(GMES) ? GMES : D.mesPadrao(), G = D.gastosMes(m), SV = D.SAVINGS; GVER = m;
+  const L = D.mesesGastos(), m = L.includes(GMES) ? GMES : D.mesPadrao(diaNow()), G = D.gastosMes(m), SV = D.SAVINGS; GVER = m;
   if (!G) return `${sec('Gastos')}<div class="card"><div class="empty"><p>Ainda sem gastos no Open Finance.</p></div></div>`;
   const top = Math.max(1, ...G.cats.map((c) => c.v)), mesTxt = cap(monLong(new Date(m + '-15T12:00')));
   const dv = G.media ? G.total / G.media - 1 : null;
@@ -4563,7 +4563,7 @@ window.addEventListener('resize', fitRestbar);
 
 
 // ---------- Render ----------
-const VERSION = '0.15.1';
+const VERSION = '0.15.2';
 function current() { const h = location.hash.replace(/^#\/?/, ''); return ROUTES[h] ? h : 'hoje'; }
 const TOP = ['hoje', 'saude', 'dinheiro', 'aprendizado', 'agenda', 'ficha'];
 const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', 'aprendizado/mandarim/estudar': 'Estudar agora', 'aprendizado/mandarim/tons': 'Treino de tons', 'aprendizado/mandarim/flashcards': 'Flashcards', 'aprendizado/mandarim/palavras': 'Palavras do plano', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
