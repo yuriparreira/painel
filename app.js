@@ -1978,10 +1978,27 @@ function loadRealFile(f) {
   r.onerror = () => toast('Não consegui abrir o arquivo.', 'warn', 5000);
   r.readAsText(f);
 }
+// O que falta para completar o painel. Os itens fixos vêm da foto manual no Supabase; o da B3 de lá (escrito em 04/11,
+// pedindo outubro) nunca saía sozinho. O app troca esse item por um calculado: pede o relatório do mês passado só
+// enquanto o patrimônio estiver num mês mais antigo, e a partir do dia 10, quando a B3 já publicou.
+function pendentes() {
+  if (!D.REAL) return [];
+  const L = (D.REAL.pendentes || []).filter((x) => !/\bB3\b/.test(String(x.n || '')));
+  const hoje = diaNow(), ant = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1), quer = D.iso(ant).slice(0, 7);
+  const tem = (D.INV && D.INV.mes) || '';
+  const ant2 = D.iso(new Date(hoje.getFullYear(), hoje.getMonth() - 2, 1)).slice(0, 7);
+  if (!tem || tem < (hoje.getDate() >= 10 ? quer : ant2)) {
+    const mes = hoje.getDate() >= 10 ? ant : new Date(hoje.getFullYear(), hoje.getMonth() - 2, 1);
+    L.unshift({ b3: true, n: `Relatório da B3 de ${mes.toLocaleDateString('pt-BR', { month: 'long' })}`,
+      por: `${tem ? `Os investimentos estão na posição de ${D.mesCurto(tem)}.` : 'Ainda não tem relatório da B3.'} O Open Finance da XP não traz ações nem ETFs.`,
+      como: 'Na Área do Investidor da B3, Relatórios › Mensal, baixe em Excel. Depois importe aqui em Patrimônio.' });
+  }
+  return L;
+}
 function pendentesSheet() {
-  const P = (D.REAL && D.REAL.pendentes) || [];
+  const P = pendentes();
   openSheet('Para completar o painel', `<p class="small muted" style="margin:0 0 10px">Na ordem do que mais muda os números.</p>
-    <div class="card tight" style="margin:0">${P.map((x, i) => `<div class="row" style="align-items:flex-start"><span class="badge-ic">${i + 1}</span><div class="grow"><div class="ttl" style="white-space:normal">${esc(x.n)}</div><div class="meta" style="white-space:normal">${esc(x.por)}</div><div class="meta" style="white-space:normal"><b>Como:</b> ${esc(x.como)}</div></div></div>`).join('')}</div>
+    <div class="card tight" style="margin:0">${P.map((x, i) => `<div class="row" style="align-items:flex-start"><span class="badge-ic">${i + 1}</span><div class="grow"><div class="ttl" style="white-space:normal">${esc(x.n)}</div><div class="meta" style="white-space:normal">${esc(x.por)}</div><div class="meta" style="white-space:normal"><b>Como:</b> ${esc(x.como)}</div>${x.b3 ? '<a class="link small" href="#/dinheiro/patrimonio" data-act="closeSheetNav">Ir para o Patrimônio</a>' : ''}</div></div>`).join('')}</div>
     ${(D.REAL.aClassificar || []).length ? `<h3 style="margin:16px 0 6px">Pix de terceiros para classificar</h3><div class="card tight" style="margin:0">${D.REAL.aClassificar.slice(0, 8).map((x) => `<div class="row"><div class="grow"><div class="ttl ellip">${esc(x.nome)}</div><div class="meta">${x.n} lançamento${x.n > 1 ? 's' : ''}</div></div><div class="amt num small">${x.entradas ? `+${brl0(x.entradas)}` : ''}${x.entradas && x.saidas ? '<br>' : ''}${x.saidas ? `−${brl0(x.saidas)}` : ''}</div></div>`).join('')}</div>${podeCat() ? '<button class="btn block" style="margin-top:12px" data-act="lfF" data-arg="classificar!">Classificar agora</button>' : ''}` : ''}`);
 }
 
@@ -1991,7 +2008,7 @@ function Dinheiro() {
     return { title: 'Dinheiro', html: `${dinheiroTopo('dinheiro', `${cap(monLong(diaNow()))} · pessoa física`)}${semDinheiro()}${exp}
       ${sec('Mais')}<a class="card cardlink" href="#/dinheiro/importar"><span class="badge-ic">${I('upload')}</span><div class="grow"><b>Open Finance e arquivo</b><div class="small muted">Login no Supabase ou o painel-dados.json do seu computador</div></div>${I('chevR', 24, 'class="ic chev"')}</a>` };
   }
-  const M = money(), SV = D.SAVINGS;
+  const M = money(), SV = D.SAVINGS, PD = pendentes();
   const up = bills().filter((b) => !b.pago && b.met !== 'Cartão' && D.diffDays(b.due, diaNow()) <= 7);
   const pl = plTotal();
   const reserva = SV.reservaMeses != null
@@ -2014,7 +2031,7 @@ function Dinheiro() {
       <div class="card">${reserva}</div>`, `
       ${gastosCard()}
       ${exp}
-      ${(D.REAL.pendentes || []).length ? `${sec('Para completar o painel')}<button class="card cardlink" data-act="pendentes"><span class="badge-ic">${I('target')}</span><div class="grow"><b>${D.REAL.pendentes.length === 1 ? 'Falta 1 item' : `Faltam ${D.REAL.pendentes.length} itens`}</b><div class="small muted">${esc(D.REAL.pendentes.slice(0, 2).map((x) => x.n).join(', '))}${D.REAL.pendentes.length > 2 ? ' e outros' : ''}</div></div>${I('chevR', 24, 'class="ic chev"')}</button>` : ''}
+      ${PD.length ? `${sec('Para completar o painel')}<button class="card cardlink" data-act="pendentes"><span class="badge-ic">${I('target')}</span><div class="grow"><b>${PD.length === 1 ? 'Falta 1 item' : `Faltam ${PD.length} itens`}</b><div class="small muted">${esc(PD.slice(0, 2).map((x) => x.n).join(', '))}${PD.length > 2 ? ' e outros' : ''}</div></div>${I('chevR', 24, 'class="ic chev"')}</button>` : ''}
       ${sec('Mais')}
       ${podeCat() ? `<a class="card cardlink" href="#/dinheiro/categorias"><span class="badge-ic">${I('tag')}</span><div class="grow"><b>Plano de contas</b><div class="small muted">Categorias, tipos e suas regras</div></div>${I('chevR', 24, 'class="ic chev"')}</a>` : ''}
       <a class="card cardlink" href="#/dinheiro/importar"><span class="badge-ic">${I('upload')}</span><div class="grow"><b>Open Finance e arquivo</b><div class="small muted">${fromSB() ? `Open Finance de ${fmtSync()}` : `Seus dados de ${dShort(realDate())}`}</div></div>${I('chevR', 24, 'class="ic chev"')}</a>`)}`,
@@ -2530,7 +2547,7 @@ function Patrimonio() {
         <div class="grid2"><div class="card"><div class="small muted">Ativo</div><div class="mid">${brlK(ta)}</div></div><div class="card"><div class="small muted">Passivo</div><div class="mid">${brlK(tp)}</div></div></div>
         ${D.SAVINGS && D.SAVINGS.taxa != null ? `<div class="card soft"><div class="row-flex">${I('trend', 20)}<b class="grow">Taxa de poupança</b><b class="num">${esc(D.SAVINGS.taxa)}%</b></div></div>` : ''}`
         : `<div class="card">${table(A, 'Ativo', ta)}</div><div class="card">${table(P, 'Passivo', tp)}<table class="bp"><tr class="tot"><td>Patrimônio líquido</td><td>${brl0(pl)}</td></tr></table></div>`}
-      ${D.REAL ? `<p class="small muted" style="margin:14px 20px">${esc(N.balanco || '')} ${(D.REAL.participacoes || []).length ? 'Empresas só pela sua participação; as contas delas ficam fora.' : 'Só pessoa física: as empresas ficam fora.'}</p>${(D.REAL.pendentes || []).length ? `<div style="margin:0 16px"><button class="btn line block" data-act="pendentes">Ver o que falta (${D.REAL.pendentes.length})</button></div>` : ''}` : ''}`,
+      ${D.REAL ? `<p class="small muted" style="margin:14px 20px">${esc(N.balanco || '')} ${(D.REAL.participacoes || []).length ? 'Empresas só pela sua participação; as contas delas ficam fora.' : 'Só pessoa física: as empresas ficam fora.'}</p>${pendentes().length ? `<div style="margin:0 16px"><button class="btn line block" data-act="pendentes">Ver o que falta (${pendentes().length})</button></div>` : ''}` : ''}`,
   };
 }
 
@@ -4808,7 +4825,7 @@ window.addEventListener('resize', fitRestbar);
 
 
 // ---------- Render ----------
-const VERSION = '0.16.2';
+const VERSION = '0.16.3';
 function current() { const h = location.hash.replace(/^#\/?/, ''); return ROUTES[h] ? h : 'hoje'; }
 const TOP = ['hoje', 'saude', 'dinheiro', 'aprendizado', 'agenda', 'ficha'];
 const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', 'aprendizado/mandarim/estudar': 'Estudar agora', 'aprendizado/mandarim/tons': 'Treino de tons', 'aprendizado/mandarim/flashcards': 'Flashcards', 'aprendizado/mandarim/palavras': 'Palavras do plano', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-fim': 'Treino concluído', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
