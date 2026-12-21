@@ -12,6 +12,7 @@ import * as B3M from './b3.js';
 import * as ZH from './mandarim.js';
 import * as TN from './tons.js';
 import * as CW from './cartoes.js';
+import * as PR from './prontidao.js';
 // Dentro de uma moldura de outro site (clickjacking), o Painel não abre: o GitHub Pages não deixa mandar o cabeçalho que bloqueia isso.
 let emMoldura = true; try { emMoldura = window.top !== window.self; } catch { /* moldura de outro site */ }
 if (emMoldura) { document.body.textContent = 'O Painel só abre na própria página.'; throw new Error('Painel em moldura'); }
@@ -130,7 +131,7 @@ function nutriDe(M, dayType, day) {
 const isP = (s) => typeof s === 'string' && /^P:[a-z0-9]{1,24}$/.test(s);
 function defaults() {
   return {
-    v: 2, xp: 0, since: null, nome: '', onboarded: false, onbStep: 0, theme: 'system',
+    v: 2, xp: 0, since: null, nome: '', onboarded: false, onbStep: 0, theme: 'dark',
     day: null, checkin: null, quests: { corpo: false, comb: false, missao: false }, perfect: false, closed: false,
     sets: {}, meals: {}, wSel: null, wStart: null, rest: null, edAlvo: null, refEd: null,
     paid: {}, inbox: [], weight: null, sleep: null, streak: 0, best: 0, pausa: false,
@@ -279,6 +280,7 @@ function migrate(s, today) {
   s.since = today; s.day = today; s.v = 2; // o dia antigo não passa pela virada: nada de brasa gasta num dia que não contava
   return true;
 }
+const TEMA016 = 'painel-tema-016';
 function load() {
   const read = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : null; } catch { return null; } };
   let s = read(KEY), v1 = false;
@@ -295,7 +297,10 @@ function load() {
   if (rolled) rollover(s, today);
   if (!isoOk(s.day) || rolled) s.day = today;
   bossMonth(s);
-  if (rolled || mig || fresh) {
+  // 0.16.0: o visual novo é escuro. Quem seguia o tema do sistema passa para o escuro uma vez; dá para voltar em Ajustes.
+  let tema = false;
+  try { if (!localStorage.getItem(TEMA016)) { if (s.theme === 'system') { s.theme = 'dark'; tema = true; } localStorage.setItem(TEMA016, '1'); } } catch { /* modo privado */ }
+  if (rolled || mig || fresh || tema) {
     try { localStorage.setItem(KEY, JSON.stringify(s)); if (mig) localStorage.removeItem(OLDKEY); } catch { /* modo privado */ }
   }
   return s;
@@ -370,7 +375,6 @@ const zoneNow = () => zoneOf(sleepNow());
 const hTxt = (h) => (h >= 9 ? '9 h ou mais' : h < 5 ? 'menos de 5 h' : `${h} h`);
 const hShort = (h) => (h >= 9 ? '9+' : h < 5 ? '<5' : String(h));
 const nomeDe = () => String(S.nome || D.PROFILE.nome || '').trim();
-const inicial = () => { const n = nomeDe(); return n ? esc(n.charAt(0).toUpperCase()) : I('shield', 22); };
 
 function addXP(n, why) {
   const before = lvl(S.xp).L; S.xp += n; touch();
@@ -783,18 +787,85 @@ const dQuando = (d) => (d.getFullYear() === diaNow().getFullYear() ? dShort(d) :
 const hm = (s) => { const m = /(\d{1,2})[:h](\d{2})/.exec(s || ''); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null; };
 // Duas colunas no computador (app.css .cols); no celular a ordem é a mesma de sempre, a da esquerda e depois a da direita.
 const cols = (a, b) => `<div class="cols"><div>${a}</div><div>${b}</div></div>`;
+// ---------- Prontidão: Esforço, Recuperação e Sono, e o Monitor do Apple Health (prontidao.js) ----------
+const metaSono = () => Number(D.metas().sono) || 7;
+const diario = () => (D.SAUDE && D.SAUDE.diario) || [];
+function sonoDe(d) { const e = logDia(d), r = diario().find((x) => x.d === d); return e && fin(e.s) != null ? e.s : r && fin(r.sono) != null && r.sono > 0 ? r.sono : null; }
+function treinoTipo() {
+  if (!S.quests.corpo) return null;
+  const k = S.corpoKey || todaySession().key;
+  return ehForca(k) ? 'forca' : k === 'Z2' || k === 'LIVRE' ? 'cardio' : 'leve';
+}
+function prontidao() {
+  const H = diario(), d = S.day, ms = metaSono(), so = sleepNow() ?? ahSono();
+  const rec = PR.recuperacao(H, d, so, ms), recOntem = PR.recuperacao(H, PR.ontem(d), sonoDe(PR.ontem(d)), ms);
+  return { esf: PR.esforco(H, d, treinoTipo()), rec, recD: rec && recOntem ? rec.v - recOntem.v : null, sono: so == null ? null : PR.sonoPct(so, ms), h: so, ms };
+}
+function anel(k, nome, v, cor, extra = '') {
+  const r = 40, c = 2 * Math.PI * r, f = v == null ? 0 : (c * v) / 100;
+  return `<button class="anel" data-act="pront" data-arg="${k}" aria-label="${nome}: ${v == null ? 'sem dados' : `${v} por cento`}. Como é calculado"><svg width="100" height="100" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" class="disco"/><circle cx="50" cy="50" r="${r}" fill="none" class="trilho" stroke-width="10"/>${v ? `<circle cx="50" cy="50" r="${r}" fill="none" stroke="${cor}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${f.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/>` : ''}</svg><b class="num">${v ?? '—'}${v == null ? '' : '<small>%</small>'}</b><span class="nm">${nome}</span>${extra}</button>`;
+}
+const deltaPill = (d, bom = 1, un = '') => (d == null || !Number.isFinite(d) || Math.round(d) === 0 ? '' : `<span class="dpill ${d * bom > 0 ? 'up' : 'dn'} num">${d > 0 ? '↑ +' : '↓ −'}${fmtInt(Math.abs(d))}${un}</span>`);
+const aneis = (P) => `<section class="aneis" aria-label="Prontidão do dia">${anel('esf', 'Esforço', P.esf, 'var(--p-esf)')}${anel('rec', 'Recuperação', P.rec && P.rec.v, 'var(--p-rec)', deltaPill(P.recD))}${anel('sono', 'Sono', P.sono, 'var(--p-sono)')}</section>`;
+
+// Assessor: uma frase pelo que o Painel já sabe hoje (sem IA). Recuperação baixa ou sono curto pede calma.
+function assessorCard(P, key, s, Z) {
+  const F = !['REST', 'LIVRE'].includes(key), pr = D.prot(), rv = P.rec ? P.rec.v : null;
+  const cm = consumo(S.meals, D.refeicoes(S.dayType || D.tipoDia(key))), falta = pr ? Math.max(0, pr.meta - Math.round(cm.t[1])) : 0;
+  let t, d, go = '#/saude/treino', act = 'openTreino';
+  if (S.pausa) { t = 'Modo Pausa'; d = 'Nada conta contra você hoje. Descanse e volte quando der.'; go = '#/ajustes'; act = ''; }
+  else if (S.quests.corpo) { t = 'Treino feito'; d = falta ? `Agora é comer: faltam ${falta} g de proteína.` : 'Proteína na meta. Agora é dormir bem.'; go = '#/saude/dieta'; act = ''; }
+  else if (!F) { t = key === 'REST' ? 'Dia de descanso' : 'Dia livre'; d = key === 'REST' ? 'Caminhada leve ou mobilidade já contam.' : 'Sem plano hoje: um treino livre vale o Corpo.'; }
+  else if (Z === 'vermelho' || (rv != null && rv < 40)) { t = 'Vá com calma hoje'; d = `Recuperação baixa: troque ${s.nome.toLowerCase()} por caminhada leve ou mobilidade.`; }
+  else if (Z === 'amarelo' || (rv != null && rv < 60)) { t = `${s.nome}, sem forçar`; d = 'Uma série a menos por exercício e foco na técnica.'; }
+  else { t = `Sinal verde: ${s.nome}`; d = rv != null ? `Recuperação de ${rv}%. Pode ir com tudo.` : 'Faça o check-in do sono para eu ajustar o treino.'; }
+  if (!S.pausa && !S.quests.corpo && pr && falta) d += ` Feche ${pr.meta} g de proteína${P.ms ? ` e durma ${P.ms} h` : ''}.`;
+  return `<a class="assessor" href="${go}"${act ? ` data-act="${act}"` : ''}><span class="k">${I('sparkle', 16)}Assessor<span>Hoje</span></span><b>${esc(t)}</b><span class="d">${esc(d)}</span><span class="go" aria-hidden="true">${I('chevR', 20)}</span></a>`;
+}
+
+// Monitor: o último valor de cada medida (de hoje ou de ontem) e onde ele fica na sua faixa dos últimos 30 dias.
+function monitor() {
+  const H = diario(), ate = S.day, ont = PR.ontem(ate);
+  const ult = (k) => { for (let i = H.length - 1; i >= 0; i--) { const r = H[i]; if (r.d <= ate && fin(r[k]) != null && r[k] > 0) return r.d >= ont ? r : null; } return null; };
+  const tiles = [];
+  // Passos e energia somam ao longo do dia: a variação contra a média só aparece para VFC e FC de repouso.
+  const t = (k, nome, ic, un, fmt, cor, bom, href = '#/saude') => {
+    const r = ult(k); if (!r) return;
+    const fx = PR.faixa(H, k, r.d, r[k]);
+    tiles.push({ nome, ic, v: fmt(r[k]), un, cor, href, d: bom && fx && Math.abs(fx.delta) >= 1 ? deltaPill(fx.delta, bom) : '', fx, q: r.d === ate ? '' : 'ontem' });
+  };
+  t('hrv', 'VFC', 'pulse', 'ms', fmtInt, 'var(--p-rec)', 1);
+  t('fc', 'FC repouso', 'heart', 'bpm', fmtInt, 'var(--p-fc)', -1);
+  t('passos', 'Passos', 'walk', '', fmtInt, 'var(--p-esf)', 0);
+  t('kcalAtiva', 'Energia ativa', 'flame', 'kcal', fmtInt, 'var(--p-kcal)', 0);
+  const w = lastWeight();
+  if (w) tiles.push({ nome: 'Peso', ic: 'scale', v: n1(w.v), un: 'kg', cor: 'var(--p-sono)', href: '#/saude/medidas', d: '', fx: null, q: D.diffDays(diaNow(), w.d) > 1 ? dShort(w.d) : '' });
+  if (D.REAL) { const M = money(); tiles.push({ nome: M.livre < 0 ? 'Falta' : 'Livre', ic: 'wallet', v: brl0(Math.abs(M.livre)).replace('R$ ', 'R$\u00a0'), un: '', cor: M.livre < 0 ? 'var(--danger)' : 'var(--p-din)', href: '#/dinheiro', d: '', fx: null, q: `até ${dShort(M.payday)}`, money: true }); }
+  if (!tiles.length) return '';
+  const g = (x) => (x.fx ? `<span class="gauge" style="--c:${x.cor}" aria-hidden="true"><i style="bottom:${x.fx.de}%;top:${100 - x.fx.ate}%"></i><em style="bottom:calc((100% - 16px) * ${(x.fx.pos / 100).toFixed(2)})"></em></span>` : `<span class="gauge" style="--c:${x.cor}" aria-hidden="true"><i style="bottom:30%;top:30%"></i></span>`);
+  return `${sec('Monitor', '<a href="#/saude">Saúde</a>')}<div class="monitor">${tiles.map((x) => `<a class="mtile${x.money ? ' din' : ''}" href="${x.href}" aria-label="${x.nome}: ${x.v}${x.un ? ' ' + x.un : ''}${x.q ? `, ${x.q}` : ''}${x.fx ? `. Média de 30 dias: ${fmtInt(x.fx.mean)}` : ''}"><span class="c"><span class="h">${I(x.ic, 18)}${x.nome}</span><span class="v num">${x.v}${x.un ? `<small>${x.un}</small>` : ''}</span>${x.d || (x.q ? `<span class="q">${x.q}</span>` : '')}</span>${g(x)}</a>`).join('')}</div>`;
+}
+function prontSheet(k) {
+  const P = prontidao();
+  const T = {
+    esf: ['Esforço', P.esf, `O maior entre a energia ativa de hoje (1,6 vez a sua média de 30 dias vale 100) e o treino marcado no Corpo (força vale pelo menos 60, cardio 50, recuperação 20).`],
+    rec: ['Recuperação', P.rec && P.rec.v, P.rec && P.rec.soSono ? 'Hoje só tem o sono: sem VFC ou frequência de repouso no Apple Health (ou ainda sem 5 dias de base), a nota é a do sono.' : 'VFC de hoje acima da sua média de 30 dias sobe a nota; frequência cardíaca de repouso acima da média desce. O sono da noite pesa junto (30%). Na sua média, a nota fica perto de 65.'],
+    sono: ['Sono', P.sono, `Horas dormidas sobre a sua meta de ${P.ms} h${P.h != null ? ` (esta noite: ${hTxt(P.h)})` : ''}. Vem do check-in ou do Apple Health.`],
+  }[k];
+  if (!T) return;
+  openSheet(T[0], `<div class="big num">${T[1] == null ? '—' : `${T[1]}%`}</div><p class="small" style="margin-top:8px">${T[2]}</p><p class="small muted" style="margin-top:12px">Conta simples feita no aparelho com os seus próprios dados. Serve para orientar o dia, não é diagnóstico.</p>`);
+}
+
 function Hoje() {
   const V = view(), L = lvl(S.xp), now = new Date(), h = now.getHours();
   const greet = h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite', nome = nomeDe();
   const { p, key, s } = todaySession();
   const sl = sleepNow(), Z = zoneOf(sl);
-  const sk = streakNow(), cons = consistency(), br = brasaYesterday();
-  const chama = S.pausa ? `${I('pause', 20)}<span class="num">Pausa</span>` : `${I('flame', 20)}<span class="num">${sk}</span>${br ? '<small>brasa</small>' : '<small class="sr">dias</small>'}`;
-  const hero = `<a class="hero" href="#/ficha" aria-label="Ficha do personagem: ${titleFor(L.L)}, nível ${L.L}, ${L.into} de ${L.need} XP. ${cons == null ? 'Consistência ainda sem dias' : `Consistência de ${cons}% em 28 dias`}. ${S.pausa ? 'Chama em pausa' : `Chama de ${sk} dias${br ? ', salva pela brasa' : ''}`}. ${sl == null ? 'Sem check-in de sono hoje' : `Sono de ${hTxt(sl)}, zona ${ZNAME[Z].toLowerCase()}`}.">
-      <div class="top"><div class="avatar" aria-hidden="true">${inicial()}<span class="lv">${L.L}</span></div>
-      <div class="grow"><div class="row-flex"><b>${titleFor(L.L)}</b><span class="muted small num xpn">${L.into}/${L.need} XP</span></div>${bar((L.into / L.need) * 100, null, 'xp')}</div></div>
-      <div class="hstats"><span class="hs cons">${I('target', 20)}<span class="num">${pctTxt(cons)}</span><small>28 dias</small></span><span class="hs ${S.pausa ? '' : br ? 'flame brasa' : 'flame'}">${chama}</span><span class="hs zone-${Z}">${I('bolt', 20)}<span class="num">${sl == null ? '—' : `${hShort(sl)} h`}</span><small>${Z === 'nd' ? 'sono' : ZNAME[Z].toLowerCase()}</small></span></div>
-    </a>`;
+  const sk = streakNow(), br = brasaYesterday();
+  const nv = `<a class="hchip xp num" href="#/ficha" aria-label="Ficha do personagem: ${titleFor(L.L)}, nível ${L.L}, ${L.into} de ${L.need} XP">${I('star', 18)}Nv ${L.L}</a>`;
+  const ch = `<button class="hchip num ${S.pausa ? '' : br ? 'brasa' : 'flame'}" data-act="chama" aria-label="${S.pausa ? 'Chama em pausa' : `Chama de ${sk} dias${br ? ', salva pela brasa' : ''}`}">${I(S.pausa ? 'pause' : 'flame', 18)}${S.pausa ? 'Pausa' : sk}</button>`;
+  const PX = prontidao();
+  const hero = `${aneis(PX)}${assessorCard(PX, key, s, Z)}${monitor()}`;
 
   // Missões
   const X = QXP(), F = !['REST', 'LIVRE'].includes(key);
@@ -880,7 +951,7 @@ function Hoje() {
 
   return {
     title: 'Hoje',
-    html: `${hdr(`${greet}${nome ? `, ${esc(nome)}` : ''}`, dLong(diaNow()), syncBtn())}
+    html: `<header class="hdr hoje-h"><div class="hrow"><p class="sub" aria-label="${dLong(diaNow())}"><small>${cap(diaNow().toLocaleDateString('pt-BR', { weekday: 'long' }))}</small><b>${diaNow().getDate()} ${mon(diaNow())}</b></p><div class="actions">${nv}${ch}${syncBtn()}</div></div><h1 tabindex="-1">${greet}${nome ? `, ${esc(nome)}` : ''}!</h1></header>
       ${netbar()}${cols(`${hero}${evening}${ci}
       <section class="card" aria-labelledby="q-t"><div class="row-flex"><h3 id="q-t">Missões de hoje</h3><span class="chip right num ${doneN === 3 ? 'p' : ''}">${doneN}/3${doneN === 3 ? ' · dia completo' : ''}</span></div>
         ${qrow('corpo', 'Corpo', corpo)}${qrow('comb', 'Combustível', comb)}${qrow('missao', 'Missão', miss)}
@@ -2652,6 +2723,39 @@ function Agenda() {
   };
 }
 
+// ---------- Personagem: o topo da Ficha ----------
+let fichaMeta = false;
+function persona(L) {
+  const sk = streakNow(), ms = metaSono(), so = sleepNow() ?? ahSono(), { key } = todaySession();
+  const hoje = diario().find((r) => r.d === S.day), pr = D.prot(), cm = consumo(S.meals, D.refeicoes(S.dayType || D.tipoDia(key))), pg = Math.round(cm.t[1]);
+  const node = (pos, ic, v, nome, ok, cor) => `<div class="pnode ${pos}${ok ? ' ok' : ''}" style="--c:${cor}"><span class="o">${I(ok ? 'check' : ic, 20)}</span><b class="num">${v}</b><small>${nome}</small></div>`;
+  const nodes = node('n1', 'moon', so == null ? '—' : `${String(so).replace('.', ',')} h`, 'Sono', so != null && so >= ms, 'var(--p-sono)')
+    + node('n2', 'dumbbell', S.quests.corpo ? 'Feito' : 'Ainda não', 'Treino', S.quests.corpo, 'var(--p-esf)')
+    + node('n3', 'walk', hoje && fin(hoje.passos) != null ? fmtInt(hoje.passos) : '—', 'Passos', false, 'var(--p-esf)')
+    + node('n4', 'utensils', pr ? `${pg} g` : '—', 'Proteína', !!pr && pg >= pr.conta, 'var(--p-rec)');
+  const r = 70, c = 2 * Math.PI * r, f = (c * L.into) / L.need;
+  const doneN = ['corpo', 'comb', 'missao'].filter((k) => S.quests[k]).length;
+  const msg = S.pausa ? 'Modo Pausa ligado: a Chama está congelada.' : !S.checkin ? (S.streak ? `Faça o check-in de hoje para manter sua Chama de ${diasTxt(S.streak)}.` : 'Faça o check-in de hoje para acender a Chama.') : doneN < 3 ? `Chama de hoje garantida. ${doneN === 2 ? 'Falta 1 missão' : `Faltam ${3 - doneN} missões`} para o bônus de +20 XP.` : 'Dia completo. A Chama segue acesa.';
+  const dias = Array.from({ length: 7 }, (_, i) => { const d = D.addDays(diaNow(), i - 6), k = D.iso(d), v = k === S.day ? (S.checkin ? 1 : null) : S.hist[k]; return `<span class="${v === 1 ? 'on' : v === 'p' ? 'pausa' : k === S.day ? 'hoje' : ''}">${I(v === 'p' ? 'pause' : 'flame', 20)}<small>${wd(d).charAt(0)}</small></span>`; }).join('');
+  const M = D.metas(), med = (D.SAUDE && D.SAUDE.medidas) || [];
+  let gord = null; for (let i = med.length - 1; i >= 0; i--) if (fin(med[i].gordura) != null) { gord = med[i].gordura; break; }
+  const w = lastWeight(), mg = fin(Number(M.gordura)), mp = fin(Number(M.peso));
+  const temAgora = gord != null || w, temMeta = mg != null || mp != null;
+  const bc = temAgora || temMeta ? `${temMeta ? `<div class="seg pseg" role="group" aria-label="Composição corporal"><button aria-pressed="${!fichaMeta}" data-act="fichaMeta" data-arg="0">Agora</button><button aria-pressed="${fichaMeta}" data-act="fichaMeta" data-arg="1">Meta</button></div>` : ''}
+    <div class="pbc"><div><b class="num">${fichaMeta ? (mg != null ? `${n1(mg)}%` : '—') : gord != null ? `${n1(gord)}%` : '—'}</b><small>Gordura</small></div><div><b class="num">${fichaMeta ? (mp != null ? n1(mp) : '—') : w ? n1(w.v) : '—'}</b><small>Peso (kg)</small></div></div>` : '';
+  return `<section class="persona" aria-label="Personagem">
+    <div class="ptop"><span class="plv">Nv ${L.L} · ${titleFor(L.L)}</span></div>
+    <div class="pstage">${nodes}
+      <svg class="pbadge" viewBox="0 0 160 160" aria-hidden="true"><defs><linearGradient id="pgd" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--p-teal)"/><stop offset="1" stop-color="var(--primary)"/></linearGradient></defs><circle cx="80" cy="80" r="${r}" fill="none" class="trilho" stroke-width="8"/>${L.into ? `<circle cx="80" cy="80" r="${r}" fill="none" stroke="url(#pgd)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${f.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 80 80)"/>` : ''}<path d="M80 36 L113 49 V80 C113 102 98 116 80 124 C62 116 47 102 47 80 V49 Z" class="escudo"/><text x="80" y="95" text-anchor="middle" class="pn">${L.L}</text></svg>
+      <div class="plat" aria-hidden="true"></div></div>
+    <p class="pxp num">${L.need - L.into} XP para o nível ${L.L + 1}</p>${bar((L.into / L.need) * 100, null, 'xp pbar')}
+    <button class="pstreak" data-act="chama" aria-label="Chama: ${S.pausa ? 'em pausa' : diasTxt(sk)}. Detalhes">${I(S.pausa ? 'pause' : 'flame', 40)}<b class="num">${S.pausa ? '—' : sk}</b><small>${sk === 1 ? 'dia de' : 'dias de'}<br>Chama</small></button>
+    <p class="pmsg">${msg}</p>
+    <div class="pweek" aria-label="Últimos 7 dias">${dias}</div>
+    ${bc}
+  </section>`;
+}
+
 function Ficha() {
   const L = lvl(S.xp), sk = streakNow(), cons = consistency(), AT = attrs(), nome = nomeDe();
   const vals = AT.filter((a) => a.v != null), avg = vals.length ? Math.round(vals.reduce((a, x) => a + x.v, 0) / vals.length) : null;
@@ -2660,9 +2764,8 @@ function Ficha() {
   return {
     title: 'Ficha',
     html: `${hdr('Ficha', 'Você é o personagem principal', `<a class="iconbtn" href="#/ajustes" aria-label="Integrações e ajustes">${I('sliders')}</a>`)}
-      <div class="card"><div class="row-flex" style="gap:14px"><div class="avatar" style="width:64px;height:64px;font-size:26px;border-radius:20px" aria-hidden="true">${inicial()}<span class="lv">${L.L}</span></div>
-        <div class="grow"><div class="mid">${nome ? esc(nome) : '<a href="#/ajustes">Pôr o seu nome</a>'}</div><div class="small muted">Nível ${L.L} · ${titleFor(L.L)}${S.bossWon ? ' · Guardião da Noite' : ''}${L.L < 30 ? ` · próximo título no nível ${prox}` : ''}</div></div></div>
-        <div style="margin-top:12px"><div class="row-flex small"><span class="grow">XP para o nível ${L.L + 1}</span><b class="num">${L.into} / ${L.need}</b></div>${bar((L.into / L.need) * 100, null, 'xp lg')}</div>
+      ${persona(L)}
+      <div class="card"><div class="row-flex" style="gap:14px"><div class="grow"><div class="mid">${nome ? esc(nome) : '<a href="#/ajustes">Pôr o seu nome</a>'}</div><div class="small muted">Nível ${L.L} · ${titleFor(L.L)}${S.bossWon ? ' · Guardião da Noite' : ''}${L.L < 30 ? ` · próximo título no nível ${prox}` : ''}</div></div></div>
         <div class="kpi" style="margin-top:14px"><span>Consistência em 28 dias</span><b style="font-size:28px">${pctTxt(cons)}</b><small>Dias com check-in desde ${dShort(dayAt(S.since))}${D.diffDays(diaNow(), dayAt(S.since)) >= 27 ? ' (janela de 28 dias)' : ''}. É o número que mais importa: um dia ruim mexe pouco nele.</small></div>
         <button class="kpi chama" data-act="chama"><span>Chama</span><b>${S.pausa ? `${I('pause', 20)} em pausa` : `${I('flame', 20)} ${sk} dia${sk === 1 ? '' : 's'}`}</b><small>${S.pausa ? 'Modo Pausa ligado: a Chama está congelada.' : brasaFree() ? '1 brasa livre: uma falta nesta semana não apaga a Chama.' : `Brasa usada em ${dShort(dayAt(S.brasaAt))}. Volta em ${dShort(D.addDays(dayAt(S.brasaAt), 7))}.`} Recorde: ${diasTxt(Math.max(S.best, sk))}.</small>${I('info', 18, 'class="ic chev"')}</button></div>
       ${sec('Atributos', `<span class="small muted num">média ${avg ?? '—'} · pelo que você registra</span>`)}
@@ -3802,6 +3905,8 @@ const A = {
   },
   exame: (n) => examSheet(n),
   chama: () => chamaSheet(),
+  pront: (k) => prontSheet(k),
+  fichaMeta: (v) => { fichaMeta = v === '1'; render(true); },
   payBill: (id) => {
     const b = billAny(id); if (!b || b.pago || b.previsto) return;
     const raw = contaCrua(id), mi = idManual(id);
@@ -4563,7 +4668,7 @@ window.addEventListener('resize', fitRestbar);
 
 
 // ---------- Render ----------
-const VERSION = '0.15.2';
+const VERSION = '0.16.0';
 function current() { const h = location.hash.replace(/^#\/?/, ''); return ROUTES[h] ? h : 'hoje'; }
 const TOP = ['hoje', 'saude', 'dinheiro', 'aprendizado', 'agenda', 'ficha'];
 const TITLES = { onboarding: 'Boas-vindas', hoje: 'Hoje', aprendizado: 'Aprendizado', 'aprendizado/mandarim': 'Mandarim', 'aprendizado/mandarim/estudar': 'Estudar agora', 'aprendizado/mandarim/tons': 'Treino de tons', 'aprendizado/mandarim/flashcards': 'Flashcards', 'aprendizado/mandarim/palavras': 'Palavras do plano', saude: 'Saúde', 'saude/treino': 'Treino', 'saude/treino-editar': 'Editar treino', 'saude/exercicios': 'Exercícios', 'saude/campanha': 'Plano', 'saude/dieta': 'Dieta', 'saude/refeicao': 'Refeição', 'saude/exames': 'Exames', 'saude/treinos': 'Treino', 'saude/medidas': 'Medidas', 'saude/dieta-plano': 'Plano alimentar', 'saude/dieta-modelos': 'Planos prontos', 'saude/dieta-ref': 'Refeição do plano', 'saude/dieta-alimentos': 'Alimentos', dinheiro: 'Dinheiro', 'dinheiro/contas': 'Contas', 'dinheiro/cartoes': 'Cartões', 'dinheiro/patrimonio': 'Patrimônio', 'dinheiro/importar': 'Open Finance e arquivo', 'dinheiro/sincronizar': 'Sincronizar', 'dinheiro/lancamentos': 'Lançamentos', 'dinheiro/categorias': 'Plano de contas', agenda: 'Agenda', ficha: 'Ficha', ajustes: 'Ajustes' };
@@ -4633,7 +4738,7 @@ const darkMQ = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme() {
   if (S.theme === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = S.theme;
   const dark = S.theme === 'dark' || (S.theme === 'system' && darkMQ.matches);
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.content = dark ? '#0F1411' : '#F3F4EF'; m.removeAttribute('media'); });
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.content = dark ? '#111214' : '#F3F4EF'; m.removeAttribute('media'); });
 }
 darkMQ.addEventListener?.('change', () => { if (S.theme === 'system') applyTheme(); });
 // Teclado na tela: a folha sobe junto, para o botão Salvar não ficar escondido.
